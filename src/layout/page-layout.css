@@ -36,7 +36,8 @@
   min-inline-size: 0;
 }
 
-.home-dashboard {
+.home-dashboard,
+.home-column {
   display: grid;
   gap: var(--panel-gap);
 }

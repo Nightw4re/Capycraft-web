@@ -10,6 +10,7 @@ import { usePreferences } from '../PreferencesProvider';
 import { questsPath } from '../quests.mts';
 import { useServerDirectory } from '../ServerDirectoryProvider';
 import { InfoPanel } from './InfoPanel';
+import { PlayerYuzuBadge } from './YuzuBadge';
 import './home-leaderboard.css';
 
 const categories = ['achievements', 'quests'] as const;
@@ -71,7 +72,7 @@ function LeaderboardScores({ server, category, enabled }: { server: string; cate
           <img className="home-leaderboard-rank" src={icon} alt="" width={32} height={32} />
           {score ? <>
             <PlayerHead key={score.player} name={score.player} />
-            <a href={playerProfilePath(server, score.player, category)} onClick={followPageLink}>{score.player}</a>
+            <a href={playerProfilePath(server, score.player, category)} onClick={followPageLink}>{score.player}<PlayerYuzuBadge server={server} name={score.player} /></a>
             <span className="home-leaderboard-score">{format.format(score.completed)}</span>
           </> : <span className="home-leaderboard-vacant">{text.leaderboardVacant}</span>}
         </li>;

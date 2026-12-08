@@ -9,6 +9,12 @@ Capycraft uses Discord and one-time email codes through Clerk. In the sign-in di
 3. Use the matching Development keys from Clerk's **API keys** page. Set `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `CLERK_AUTHORIZED_ORIGINS=http://127.0.0.1:5173` in the ignored `.env.local` file. For Vite preview, also allow `http://127.0.0.1:4173`. Separate exact origins with commas and omit trailing slashes. The browser receives only the publishable key. [Example configuration](../.env.example)
 4. Use the [local development workflow](development.md#local-development) for the site and API. The browser build and Node service read their configuration at startup.
 
+## Yuzu Club supporters
+
+Yuzu Club is the Discord thank-you role for people who donated toward server costs. Capybot gives it with `/supporter add` and writes the members' Discord IDs to a shared file, `/var/lib/capy-shared/yuzu-club.json` (override with `CAPYCRAFT_YUZU_FILE`). The folder belongs to `capybot:capyshare` with mode `2750`, and the Node service user is in the `capyshare` group, so the site can read the file but not change it. Capybot lists every role member when its Server Members Intent is on; otherwise the file holds only the roles it gave itself.
+
+[server/supporters.mts](../server/supporters.mts) matches those IDs to Capycraft accounts through the Discord account connected in Clerk. `GET /api/account` adds `yuzu` and `showInThanks` for the signed-in user, and `POST /api/account` with `{ "showInThanks": true | false }` changes whether they appear on the thank-you list. The public `GET /api/supporters` returns the opted-in names for the [support panel](../src/layout/DonationPanel.tsx) and each member's linked Minecraft names per server for the [yuzu badge](../src/layout/YuzuBadge.tsx). Members get the badge on their account button and in the account menu, and next to their linked Minecraft name in player lists, profiles and the home leaderboard. Nobody is named on the thank-you list without opting in. Route `/api/supporters` to Node with the other [Caddy routes](deployment.md#caddy-routes).
+
 ## Link Minecraft
 
 1. Enable `listenerEnabled` and `accountLinksEnabled` on a dedicated WebCraft server that authenticates Minecraft UUIDs. Give it a dedicated `WEBCRAFT_ACCOUNT_LINK_TOKEN` with 43 to 128 URL-safe ASCII characters, then restart it.

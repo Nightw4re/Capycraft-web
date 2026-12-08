@@ -5,6 +5,8 @@ export type AccountAuth = {
   signedIn: boolean;
   accountName?: string;
   avatarUrl?: string;
+  /** Username of the connected Discord account, if any */
+  discordUsername?: string;
   sessionId?: string;
   getToken?: () => Promise<string | null>;
   manageAccount?: { label: string; open: () => void };

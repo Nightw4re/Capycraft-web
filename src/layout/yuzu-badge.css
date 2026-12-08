@@ -1,0 +1,83 @@
+.yuzu-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-start: 0.3em;
+  vertical-align: -0.15em;
+  line-height: 1;
+}
+
+.yuzu-badge svg {
+  inline-size: 1em;
+  block-size: 1em;
+  min-inline-size: 14px;
+  min-block-size: 14px;
+}
+
+.header-account-avatar-wrap {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+}
+
+.header-account-avatar-wrap > .yuzu-avatar-badge {
+  position: absolute;
+  inset-block-end: -0.3rem;
+  inset-inline-end: -0.35rem;
+  inline-size: 0.95rem;
+  block-size: 0.95rem;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 70%));
+  pointer-events: none;
+}
+
+.header-account-yuzu {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.header-account-yuzu svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  flex: none;
+}
+
+.donation-thanks {
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--panel-border);
+}
+
+.donation-thanks h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-color);
+}
+
+.donation-thanks h3 svg {
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+}
+
+.donation-thanks ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.donation-thanks li {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-background-raised);
+  font-size: 0.9rem;
+}
