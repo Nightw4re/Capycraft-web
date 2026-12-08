@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAccountAuth } from '../auth/accountAuth';
 import { usePreferences } from '../PreferencesProvider';
 import { InfoPanel } from './InfoPanel';
 import { useSupporters, YuzuIcon } from './YuzuBadge';
@@ -27,6 +28,8 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
   const { text, language } = usePreferences();
   const [summary, setSummary] = useState<DonationSummary | undefined>(initial);
   const { thanks } = useSupporters();
+  const auth = useAccountAuth();
+  const discordName = auth.signedIn ? auth.discordUsername : undefined;
 
   useEffect(() => {
     if (initial) return;
@@ -63,6 +66,9 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
       </div>
       <p className="donation-no-perks">{text.supportNoPerks}</p>
       <p className="donation-no-perks">{text.supportRole}</p>
+      {summary.donateUrl && <p className="donation-claim">{discordName
+        ? text.supportClaimNamed('\u0000').split('\u0000').flatMap((part, i) => i ? [<strong key={i}>{discordName}</strong>, part] : [part])
+        : text.supportClaim}</p>}
       {summary.donateUrl
         ? <a className="donation-button" href={summary.donateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonate}</a>
         : <p className="donation-progress-note">{text.supportSoon}</p>}

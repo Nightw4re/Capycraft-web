@@ -48,6 +48,8 @@ export default {
   supportRole: "Кожен, хто долучиться, отримає роль Yuzu Club у нашому Discord як подяку.",
   supportDonate: "Підтримати через PayPal",
   supportSoon: "Донати скоро відкриються.",
+  supportClaim: "Щоб отримати роль, вкажи своє ім’я користувача в Discord у примітці PayPal. Увійди тут через Discord, щоб бачити свій значок юдзу й на сайті.",
+  supportClaimNamed: (name: string) => `Щоб отримати роль, вкажи своє ім’я користувача в Discord ${name} у примітці PayPal.`,
   yuzuClub: "Yuzu Club",
   yuzuMember: "Yuzu Club: дякуємо, що підтримуєш сервер!",
   thanksShow: "Показувати мене в списку подяк",

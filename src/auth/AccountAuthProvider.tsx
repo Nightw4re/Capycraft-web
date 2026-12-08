@@ -52,6 +52,7 @@ function ClerkAccount({ children }: { children: ReactNode }) {
     },
     accountName: user?.fullName || user?.username || discord?.username || undefined,
     avatarUrl: discord?.imageUrl || (user?.hasImage ? user.imageUrl : undefined),
+    discordUsername: discord?.username || undefined,
     busy,
     error,
     async signIn() {
