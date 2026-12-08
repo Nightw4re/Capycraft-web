@@ -5,6 +5,7 @@ import { CatalogLanguageNotice } from './items/CatalogLanguageNotice';
 import { ServerItems } from './items/ItemCatalog';
 import { HomeHighlight } from './layout/HomeHighlight';
 import { HomeLeaderboard } from './layout/HomeLeaderboard';
+import { DonationPanel } from './layout/DonationPanel';
 import { InfoPanel } from './layout/InfoPanel';
 import { PageError } from './layout/PageError';
 import { PageLayout } from './layout/PageLayout';
@@ -213,6 +214,7 @@ export function App({ animate = true }: { animate?: boolean }) {
           <ServerOverview activeServer={activeServer} compact />
           <HomeHighlight />
           <div className="page-layout-content" data-layout="grid">
+            <div className="home-column">
             <InfoPanel title={text.about}>
               <p className="info-panel-note">{text.officialMinecraftAccount}</p>
               <p>{text.server}</p>
@@ -222,6 +224,8 @@ export function App({ animate = true }: { animate?: boolean }) {
                 {text.discordInvite}
               </a>
             </InfoPanel>
+              <DonationPanel />
+            </div>
             <div className="home-dashboard">
               <InfoPanel title={text.dashboard}>
                 <div className="player-dashboard-preview">
