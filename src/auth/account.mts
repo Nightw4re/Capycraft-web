@@ -1,5 +1,5 @@
 export const accountPath = '/api/account';
 
 export type MinecraftLink = { server: string; uuid: string; name: string };
-export type Account = { servers: string[]; links: MinecraftLink[] };
+export type Account = { servers: string[]; links: MinecraftLink[]; yuzu?: boolean; showInThanks?: boolean };
 export const linkCodePattern = /^[A-Za-z0-9_-]{16}$/;

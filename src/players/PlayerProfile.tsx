@@ -1,4 +1,5 @@
 import { InfoPanel } from '../layout/InfoPanel';
+import { PlayerYuzuBadge } from '../layout/YuzuBadge';
 import { PageLayout } from '../layout/PageLayout';
 import { followPageLink, playerProfilePath, serverPath, type PlayerProfileTab } from '../navigation';
 import { usePreferences } from '../PreferencesProvider';
@@ -53,6 +54,7 @@ export function PlayerProfile({ server, name, tab, tabs, progressUrl, itemHref, 
             <div>
               <div className="player-name-status">
                 <h1 className="page-layout-title" tabIndex={-1}>{player?.name ?? name}</h1>
+                <PlayerYuzuBadge server={server} name={player?.name ?? name} />
                 {player && <PlayerStatus player={player} live={state.status === 'ready' || state.status === 'offline'} />}
               </div>
               <p>{instance?.name ?? server}</p>

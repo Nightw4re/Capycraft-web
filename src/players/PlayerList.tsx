@@ -3,6 +3,7 @@ import { InfoPanel } from '../layout/InfoPanel';
 import { PageError } from '../layout/PageError';
 import { PageLayout } from '../layout/PageLayout';
 import { StatusDot } from '../layout/StatusDot';
+import { PlayerYuzuBadge } from '../layout/YuzuBadge';
 import { usePreferences } from '../PreferencesProvider';
 import { useOnlinePlayersSubscription, useServerDirectory } from '../ServerDirectoryProvider';
 import { offlinePlayers, readOnlinePlayersState, type OnlinePlayer, type OnlinePlayersState, type PlayerPlayTime } from '../onlinePlayers.mts';
@@ -102,6 +103,7 @@ function PlayerRow({ player, server, live, summary }: {
           <PlayerStatus player={player} live={live} />
           <a className="online-player-name" data-player={player.name.toLowerCase()}
             href={playerProfilePath(server, player.name)} onClick={followPageLink}>{player.name}{'pingMillis' in player && player.operator === true && ' (OP)'}</a>
+          <PlayerYuzuBadge server={server} name={player.name} />
         </div>
         {summary ?? <PlayTime minutes={player.playTimeMinutes} />}
       </div>
@@ -133,7 +135,7 @@ function CompactPlayerRow({ player, server }: { player: OnlinePlayer; server: st
   return <li className="compact-player-row">
     <a href={playerProfilePath(server, player.name)} onClick={followPageLink}>
       <PlayerHead name={player.name} />
-      <span>{player.name}{player.operator === true && ' (OP)'}</span>
+      <span>{player.name}{player.operator === true && ' (OP)'}<PlayerYuzuBadge server={server} name={player.name} /></span>
       <PlayerSignal pingMillis={player.pingMillis} compact />
     </a>
   </li>;

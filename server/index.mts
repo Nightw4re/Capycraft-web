@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { accountPath } from '../src/auth/account.mts';
-import { createAccountApi } from './accounts.mts';
+import { clerkConfiguration, createAccountApi } from './accounts.mts';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServerItemSearch, itemSearchPath } from './itemSearch.mts';
@@ -24,6 +24,7 @@ import { createAchievements } from './achievements.mts';
 import { questsPath } from '../src/quests.mts';
 import { createQuests } from './quests.mts';
 import { createDonations, donationsPath } from './donations.mts';
+import { createSupporters, supportersPath } from './supporters.mts';
 import { ponderPath } from '../src/ponder/format.mts';
 import { createPonder } from './ponder.mts';
 import { ponderStorage } from './ponderStorage.mts';
@@ -233,13 +234,16 @@ const directory = createServerDirectory(database, instances, () =>
 );
 const onlinePlayers = createOnlinePlayers(instances, playerStats);
 const equipment = createLocalEquipment(database, process.env);
-const serveAccount = createAccountApi(database, instances);
+const clerkConfig = clerkConfiguration();
+const supporters = createSupporters(database, clerkConfig?.clerk ?? null);
+const serveAccount = createAccountApi(database, instances, supporters, clerkConfig);
 const serveDonations = createDonations();
 
 const api = createServer(async (request, response) => {
   const path = request.url?.split('?', 1)[0];
   if (path === accountPath) return void serveAccount(request, response);
   if (path === donationsPath) return void serveDonations(request, response);
+  if (path === supportersPath) return void supporters.serve(request, response);
   if (serveItemPage(request, response, path)) return;
   if (path === serverDirectoryPath) return void directory.serve(request, response);
   if (path === achievementsPath) return void serveAchievements(request, response);

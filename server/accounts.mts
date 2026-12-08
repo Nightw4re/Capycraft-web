@@ -12,7 +12,7 @@ const redeemPath = '/api/v1/internal/account-links/redeem';
 const attemptLifetime = 10 * 60_000;
 const maxBodyBytes = 1024;
 
-function clerkConfiguration() {
+export function clerkConfiguration() {
   const publishableKey = process.env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
   const secretKey = process.env.CLERK_SECRET_KEY?.trim();
   const jwtKey = process.env.CLERK_JWT_KEY?.replace(/\\n/g, '\n').trim();
@@ -26,7 +26,7 @@ function clerkConfiguration() {
   return { clerk, origins };
 }
 
-async function readCodeSubmission(request: IncomingMessage) {
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
   if (request.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return null;
   const chunks: Buffer[] = [];
   let size = 0;
@@ -36,14 +36,24 @@ async function readCodeSubmission(request: IncomingMessage) {
       if (size > maxBodyBytes) return null;
       chunks.push(chunk);
     }
-    const value: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (value && typeof value === 'object' && 'server' in value && isServerAlias(value.server)
-      && 'code' in value && typeof value.code === 'string' && linkCodePattern.test(value.code)) {
-      return { server: value.server, code: value.code };
-    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     // Treat malformed or interrupted input as an invalid submission.
+    return null;
   }
+}
+
+function readCodeSubmission(value: unknown) {
+  if (value && typeof value === 'object' && 'server' in value && isServerAlias(value.server)
+    && 'code' in value && typeof value.code === 'string' && linkCodePattern.test(value.code)) {
+    return { server: value.server, code: value.code };
+  }
+  return null;
+}
+
+function readThanksPreference(value: unknown) {
+  if (value && typeof value === 'object' && Object.keys(value).length === 1
+    && 'showInThanks' in value && typeof value.showInThanks === 'boolean') return value.showInThanks;
   return null;
 }
 
@@ -72,8 +82,13 @@ function redemptionRateLimit() {
   };
 }
 
-export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<string, Instance>) {
-  const config = clerkConfiguration();
+type SupporterAccounts = {
+  status(userId: string): Promise<{ yuzu: boolean; showInThanks: boolean }>;
+  setShowInThanks(userId: string, show: boolean): void;
+};
+
+export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<string, Instance>,
+  supporters?: SupporterAccounts, config = clerkConfiguration()) {
   const destinations = new Map<string, { url: URL; token: string }>();
   for (const { alias, webcraft } of instances.values()) {
     if (!webcraft?.accountLinkTokenEnv) continue;
@@ -154,11 +169,20 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       const now = Date.now();
       if (request.method === 'GET') {
         createAccount.run(userId, now);
-        return send(200, { servers: [...destinations.keys()].sort(), links: listLinks.all(userId) });
+        const supporter = supporters ? await supporters.status(userId).catch(() => null) : null;
+        return send(200, { servers: [...destinations.keys()].sort(), links: listLinks.all(userId), ...supporter });
       }
       const delay = rateLimit(userId, request, now);
       if (delay) return limited(String(delay));
-      const submission = await readCodeSubmission(request);
+      const body = await readJsonBody(request);
+      const showInThanks = readThanksPreference(body);
+      if (showInThanks !== null) {
+        if (!supporters) return fail(404, 'not_found');
+        createAccount.run(userId, now);
+        supporters.setShowInThanks(userId, showInThanks);
+        return send(200, await supporters.status(userId));
+      }
+      const submission = readCodeSubmission(body);
       if (!submission) return fail(400, 'invalid_request');
       const { server, code } = submission;
       const destination = destinations.get(server);

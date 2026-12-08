@@ -1,7 +1,9 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
+import { accountPath } from '../auth/account.mts';
 import { MinecraftAccountDialog, minecraftAccountTitle } from '../auth/MinecraftAccountDialog';
 import { useAccountAuth } from '../auth/accountAuth';
 import { usePreferences } from '../PreferencesProvider';
+import { refreshSupporters, YuzuIcon } from '../layout/YuzuBadge';
 import { useHeaderDisclosure } from './useHeaderDisclosure';
 
 function AccountAvatar({ name, src }: { name?: string; src?: string }) {
@@ -13,11 +15,62 @@ function AccountAvatar({ name, src }: { name?: string; src?: string }) {
   </span>;
 }
 
+type SupporterState = { yuzu: boolean; showInThanks: boolean };
+
+/** Yuzu Club status for the signed-in account, from GET /api/account. */
+function useSupporterStatus(sessionId: string | undefined, getToken: (() => Promise<string | null>) | undefined) {
+  const [state, setState] = useState<SupporterState>();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setState(undefined);
+    if (!sessionId || !getToken) return;
+    const abort = new AbortController();
+    void (async () => {
+      const token = await getToken().catch(() => null);
+      if (!token || abort.signal.aborted) return;
+      const response = await fetch(accountPath, { headers: { Authorization: `Bearer ${token}` }, signal: abort.signal }).catch(() => null);
+      const data = response?.ok ? await response.json().catch(() => null) : null;
+      if (!abort.signal.aborted && typeof data?.yuzu === 'boolean') {
+        setState({ yuzu: data.yuzu, showInThanks: data.showInThanks === true });
+      }
+    })();
+    return () => abort.abort();
+  }, [sessionId, getToken]);
+
+  const setShowInThanks = useCallback(async (show: boolean) => {
+    if (!getToken) return;
+    setSaving(true);
+    setFailed(false);
+    try {
+      const token = await getToken();
+      const response = token && await fetch(accountPath, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showInThanks: show }),
+      });
+      const data = response && response.ok ? await response.json() : null;
+      if (typeof data?.yuzu !== 'boolean') throw new Error('update failed');
+      setState({ yuzu: data.yuzu, showInThanks: data.showInThanks === true });
+      refreshSupporters();
+    } catch {
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }, [getToken]);
+
+  return { state, saving, failed, setShowInThanks };
+}
+
 export function HeaderSignIn() {
   const id = useId();
   const { text, language } = usePreferences();
   const [dialogSession, setDialogSession] = useState<string>();
   const auth = useAccountAuth();
+  const supporter = useSupporterStatus(auth.signedIn ? auth.sessionId : undefined, auth.getToken);
+  const yuzu = auth.signedIn && supporter.state?.yuzu === true;
   const { open, setOpen, root, trigger, closeAndFocus, onBlur, onKeyDown } = useHeaderDisclosure();
   const loading = auth.busy || auth.status === 'initializing';
   const canSignIn = auth.status === 'ready' && !auth.signedIn;
@@ -63,13 +116,18 @@ export function HeaderSignIn() {
         onClick={onActivate}
       >
         {auth.signedIn
-          ? <AccountAvatar key={auth.avatarUrl} name={auth.accountName} src={auth.avatarUrl} />
+          ? <span className="header-account-avatar-wrap">
+            <AccountAvatar key={auth.avatarUrl} name={auth.accountName} src={auth.avatarUrl} />
+            {yuzu && <YuzuIcon className="yuzu-avatar-badge" />}
+          </span>
           : <span className="header-sign-in-icon" aria-hidden="true"><span /></span>}
         <span className="header-sign-in-label">{auth.signedIn ? accountName : text.signIn}</span>
       </button>
       {open && (auth.signedIn ? (
         <div className="header-sign-in-hint header-popup header-account-menu" id={id}>
           <p className="header-account-name">{accountName}</p>
+          {yuzu && <p className="header-account-yuzu"><YuzuIcon />{text.yuzuMember}</p>}
+          {supporter.failed && <p className="header-account-error" role="status">{text.thanksUpdateFailed}</p>}
           {auth.error && <p className="header-account-error" role="status">{hint}</p>}
           <div className="header-account-actions">
             {auth.manageAccount && <button type="button" className="header-sign-out" onClick={() => {
@@ -80,6 +138,11 @@ export function HeaderSignIn() {
               closeAndFocus();
               setDialogSession(auth.sessionId);
             }}>{minecraftAccountTitle(language)}</button>}
+            {yuzu && <button type="button" className="header-sign-out" disabled={supporter.saving}
+              aria-pressed={supporter.state?.showInThanks}
+              onClick={() => void supporter.setShowInThanks(!supporter.state?.showInThanks)}>
+              {supporter.state?.showInThanks ? text.thanksHide : text.thanksShow}
+            </button>}
             <button type="button" className="header-sign-out" onClick={onSignOut}>{text.signOut}</button>
           </div>
         </div>

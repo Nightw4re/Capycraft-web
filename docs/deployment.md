@@ -12,7 +12,7 @@ Capycraft Web can be released independently of WebCraft. Keep the production [in
 Merge these handlers into the existing site block and set its `root` to the absolute path to the release's `dist/`. Retain the site's existing TLS setup and static file handler. Merge equivalent matchers to avoid duplicate routes. Place the site handlers before any unconditional catch-all in a `route` block. Caddy's `reverse_proxy` handles the WebSocket upgrade on `/api/live`.
 
 ```caddyfile
-@capycraftApi path /api/account /api/donations /api/servers /api/players /api/achievements /api/quests /api/ponder /api/item-search /api/item-recipe-uses /api/live /item-catalog/*
+@capycraftApi path /api/account /api/donations /api/supporters /api/servers /api/players /api/achievements /api/quests /api/ponder /api/item-search /api/item-recipe-uses /api/live /item-catalog/*
 handle @capycraftApi {
   reverse_proxy 127.0.0.1:8787
 }

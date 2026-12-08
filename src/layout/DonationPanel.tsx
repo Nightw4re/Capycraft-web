@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { usePreferences } from '../PreferencesProvider';
 import { InfoPanel } from './InfoPanel';
+import { useSupporters, YuzuIcon } from './YuzuBadge';
 import './donation-panel.css';
 
 export type DonationSummary = {
@@ -25,6 +26,7 @@ export function isDonationSummary(value: unknown): value is DonationSummary {
 export function DonationPanel({ initial }: { initial?: DonationSummary }) {
   const { text, language } = usePreferences();
   const [summary, setSummary] = useState<DonationSummary | undefined>(initial);
+  const { thanks } = useSupporters();
 
   useEffect(() => {
     if (initial) return;
@@ -64,6 +66,10 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
       {summary.donateUrl
         ? <a className="donation-button" href={summary.donateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonate}</a>
         : <p className="donation-progress-note">{text.supportSoon}</p>}
+      {thanks.length > 0 && <div className="donation-thanks">
+        <h3><YuzuIcon />{text.thanksTitle}</h3>
+        <ul>{thanks.map(name => <li key={name}>{name}</li>)}</ul>
+      </div>}
     </InfoPanel>
   );
 }
