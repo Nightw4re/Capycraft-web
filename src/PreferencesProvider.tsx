@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { defaultPreferences, dyeColors, isLanguage, preferencesStorageKey, readButtonColor, translations, type Preferences } from './preferences';
+import { aboutMessages } from './about/aboutMessages';
+import { defaultPreferences, dyeColors, isLanguage, preferencesStorageKey, readButtonColor, standardLanguage, translations, type Preferences } from './preferences';
 import './styles/theme.css';
 
 type PreferenceContext = Preferences & {
@@ -76,5 +77,6 @@ export function PreferencesProvider({
 export function usePreferences() {
   const preferences = useContext(preferenceContext);
   if (!preferences) throw new Error('PreferencesProvider is required');
-  return { ...preferences, text: translations[preferences.language] };
+  const displayLanguage = standardLanguage(preferences.language);
+  return { ...preferences, displayLanguage, text: translations[preferences.language], aboutText: aboutMessages[displayLanguage] };
 }

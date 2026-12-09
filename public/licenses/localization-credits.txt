@@ -1,0 +1,8 @@
+Klingon (tlhIngan Hol)
+
+Capycraft uses an unofficial fan translation in romanized Klingon. Marc Okrand developed Klingon for Star Trek.
+
+The language picker uses the original Klingon-inspired flag supplied with the localization pack.
+
+Klingon Language Institute: https://www.kli.org/
+New Klingon Words: https://www.kli.org/about-klingon/new-klingon-words/

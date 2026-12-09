@@ -1,18 +1,39 @@
+import { useState } from 'react';
 import { usePreferences } from '../PreferencesProvider';
 import { useServerDirectory } from '../ServerDirectoryProvider';
 import { InfoPanel } from './InfoPanel';
 import { ServerCard, type MinecraftServer } from './ServerCard';
 import { followPageLink, serverPath } from '../navigation';
-import { PlayerRoster } from '../players/PlayerList';
+import { CompactPlayerRoster, PlayerRoster } from '../players/PlayerList';
+import { leaderboardCategories } from '../leaderboard.mts';
+import { HomeLeaderboards } from './HomeLeaderboard';
+
+const expansionKey = 'capycraft.serverOverview.expansion';
+
+function readExpansion() {
+  try {
+    const saved: unknown = JSON.parse(window.localStorage.getItem(expansionKey) ?? '{}');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      return new Map(Object.entries(saved).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
+    }
+  } catch {
+    // The cards still work when storage is unavailable.
+  }
+  return new Map<string, boolean>();
+}
 
 export function ServerOverview({ servers, activeServer, compact = false }: {
   servers?: readonly MinecraftServer[]; activeServer?: string; compact?: boolean;
 }) {
   const { text } = usePreferences();
   const directory = useServerDirectory();
-  const rosterServer = !servers && (activeServer
-    ? directory.servers.find(server => server.alias === activeServer && server.tabs.includes('players'))
-    : directory.servers.find(server => server.tabs.includes('players')));
+  const [expansion, setExpansion] = useState(readExpansion);
+  const entries = servers || compact ? [] : directory.servers;
+  const eligible = entries.filter(server => server.tabs.includes('players')
+    || leaderboardCategories.some(category => server.tabs.includes(category)));
+  const defaultExpanded = eligible.find(server => server.status === 'ready' && server.alias === activeServer)
+    ?? eligible.find(server => server.status === 'ready') ?? eligible[0];
+  const detailsByAlias = new Map(entries.map(server => [server.alias, server.tabs]));
   const emptyMessage = directory.unavailable ? text.serverOverviewUnavailable
     : servers || directory.loaded ? text.serverOverviewEmpty : text.serverOverviewLoading;
   const cards = servers ?? directory.servers.map((server): MinecraftServer => ({
@@ -39,20 +60,48 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
     </div>;
   }
 
+  function toggleDetails(alias: string, expanded: boolean) {
+    const updated = new Map(expansion).set(alias, !expanded);
+    setExpansion(updated);
+    try {
+      window.localStorage.setItem(expansionKey, JSON.stringify(Object.fromEntries(updated)));
+    } catch {
+      // The choice remains available for this visit.
+    }
+  }
+
   return (
-    <InfoPanel title={text.serverOverview}>
+    <InfoPanel title={text.serverOverview} accentHeading>
       {cards.length > 0 ? (
         <ul className="server-overview-list" role="list">
-          {cards.map(server => <li key={server.alias ?? server.address ?? server.name}>
-            <ServerCard server={server}
-              titleHref={!servers && server.alias ? serverPath(server.alias) : undefined}
-              active={!!activeServer && server.alias === activeServer}>
-              {rosterServer && rosterServer.alias === server.alias && <div className="server-card-roster">
-                <h4><a href={serverPath(rosterServer.alias, 'players')} onClick={followPageLink}>{text.players}</a></h4>
-                <PlayerRoster key={rosterServer.alias} server={rosterServer.alias} compact />
-              </div>}
-            </ServerCard>
-          </li>)}
+          {cards.map(server => {
+            const alias = server.alias;
+            const tabs = alias ? detailsByAlias.get(alias) : undefined;
+            const showPlayers = tabs?.includes('players');
+            const expanded = !!alias && (expansion.get(alias) ?? alias === defaultExpanded?.alias);
+            const details = alias && tabs ? {
+              label: `${server.name} · ${text.players} · ${text.leaderboard}`,
+              expanded,
+              onToggle: () => toggleDetails(alias, expanded),
+              content: <div className="server-card-roster">
+                <div className="server-card-player-stats">
+                  <div className="server-card-stats-panel">
+                    <header className="server-card-stats-heading">
+                      <h4>{showPlayers ? <a href={serverPath(alias, 'players')} onClick={followPageLink}>{text.players}</a>
+                        : text.players}</h4>
+                    </header>
+                    {showPlayers ? <PlayerRoster server={alias} compact /> : <CompactPlayerRoster server={alias} />}
+                  </div>
+                  <HomeLeaderboards server={alias} tabs={tabs} />
+                </div>
+              </div>,
+            } : undefined;
+
+            return <li key={alias ?? server.address ?? server.name}>
+              <ServerCard server={server} titleHref={!servers && alias ? serverPath(alias) : undefined}
+                active={!!activeServer && alias === activeServer} details={details} />
+            </li>;
+          })}
         </ul>
       ) : (
         <p>{emptyMessage}</p>

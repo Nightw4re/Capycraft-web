@@ -148,6 +148,7 @@ async function serveArmorAsset(response: ServerResponse, view: string, hash: str
 }
 
 type View = 'loadout' | 'inventory';
+type EquipmentResult = { status: 200; body: EquipmentLoadout } | { status: 403 | 404; body: { error: string } };
 
 export function createLocalEquipment(database: DatabaseSync, env: Record<string, string | undefined>) {
   const upstream = localUpstream(env.CAPYCRAFT_LOCAL_EQUIPMENT_URL);
@@ -169,7 +170,7 @@ export function createLocalEquipment(database: DatabaseSync, env: Record<string,
   const pending = new Map<string, ReturnType<typeof read>>();
   const configured = !!upstream && !!token && /^[A-Za-z0-9_-]{43,128}$/.test(token) && /^[A-Za-z0-9_]{1,16}$/.test(player);
 
-  async function read(server: string, view: View): Promise<{ status: number; body: object }> {
+  async function read(server: string, view: View): Promise<EquipmentResult> {
     try {
       const result = await fetch(new URL(equipmentFeed + view, upstream), { headers: { Authorization: `Bearer ${token}` },
         redirect: 'error', signal: AbortSignal.timeout(3500) });
@@ -203,13 +204,21 @@ export function createLocalEquipment(database: DatabaseSync, env: Record<string,
 
   return {
     async serve(request: IncomingMessage, response: ServerResponse, server: string, origin: string | undefined, name: string,
-      view: string, hash: string | null = null) {
+      view: string, hash: string | null = null, isHidden: () => boolean = () => false,
+      inventoryHidden: () => boolean = () => false) {
       if (!isLocalRequest(request)) return reply(response, 403, { error: 'local_only' });
       if (!configured || origin !== upstream?.origin || name.toLowerCase() !== identity) {
         return reply(response, 404, { error: 'equipment_unconfigured' });
       }
       if (view !== 'loadout' && view !== 'inventory') return serveArmorAsset(response, view, hash);
+      if (isHidden()) return reply(response, 404, { error: 'equipment_unavailable' });
       const { status, body } = await get(server, view);
+      if (isHidden()) return reply(response, 404, { error: 'equipment_unavailable' });
+      if (view === 'loadout' && status === 200 && inventoryHidden()) {
+        const { selectedSlot, slots, ...visible } = body;
+        const equipped = Object.fromEntries(equipmentSlots.filter(slot => slot in slots).map(slot => [slot, slots[slot]]));
+        return reply(response, status, { ...visible, slots: equipped });
+      }
       return reply(response, status, body);
     },
     start(instances: ReadonlyMap<string, { webcraft?: { origin: string } }>, lists: (server: string, name: string) => Promise<boolean>) {

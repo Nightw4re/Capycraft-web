@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import capybara from '../assets/capycraft-capybara-electric-transparent.webp';
 import { recoverHomeEvent } from '../src/navigation';
 import { PreferencesProvider, usePreferences } from '../src/PreferencesProvider';
+import { translations } from '../src/preferences';
 import { HeaderAppearanceControls } from '../src/scene/HeaderAppearanceControls';
 import { SceneEntranceLayout } from '../src/scene/SceneEntrance';
 import { SceneHeaderFrame, SceneHeaderLogo } from '../src/scene/SceneHeader';
@@ -11,6 +12,10 @@ import '../src/styles/fonts.css';
 import './fallback.css';
 
 const messages = {
+  lv: {
+    offline: ['Serveris ir bezsaistē', 'Capycraft īslaicīgi nav pieejams.'],
+    error: ['Radās kļūda', 'Capycraft radās kļūda. Mēģini vēlreiz.'],
+  },
   en: {
     offline: ['Server offline', 'Capycraft is temporarily unavailable.'],
     error: ['Something went wrong', 'Capycraft ran into a problem. Please try again.'],
@@ -42,6 +47,16 @@ const messages = {
 };
 
 const mazeText = {
+  lv: {
+    play: 'Spēlēt raktuvju labirintu',
+    title: 'Kapibaras raktuvju labirints',
+    help: 'Velc ar pirkstu pa labirintu vai izmanto bulttaustiņus. Savāc visus dimantus, izvairies no vagoniņiem un dodies uz izeju.',
+    board: 'Raktuvju labirinta spēles laukums',
+    diamonds: 'Dimanti: {count}',
+    exit: 'Visi dimanti ir savākti. Izeja ir atvērta!',
+    hit: 'Tevi noķēra vagoniņš. Sāc no jauna, lai mēģinātu vēlreiz.',
+    win: 'Tu izkļuvi ar visiem dimantiem!',
+  },
   en: {
     play: 'Play mine maze',
     title: 'Capybara Mine Maze',
@@ -115,9 +130,10 @@ const mazeText = {
 };
 
 function FallbackPage({ kind, addressWindow }: { kind: 'offline' | 'error'; addressWindow: Window }) {
-  const { language, text } = usePreferences();
-  const [heading, message] = messages[language][kind];
-  const maze = mazeText[language];
+  const { displayLanguage } = usePreferences();
+  const text = translations[displayLanguage];
+  const [heading, message] = messages[displayLanguage][kind];
+  const maze = mazeText[displayLanguage];
   const animate = new URLSearchParams(window.location.search).get('intro') !== 'off';
 
   useEffect(() => {
@@ -138,7 +154,7 @@ function FallbackPage({ kind, addressWindow }: { kind: 'offline' | 'error'; addr
         <div className="header-controls"><HeaderAppearanceControls /></div>
       </SceneHeaderFrame>
     )}>
-      <main className="scene-content">
+      <main className="scene-content" lang={displayLanguage}>
         <div className="scene-panels">
           <div className="fallback-panel">
             <img src={capybara} width={1312} height={1199} alt="" />
@@ -154,7 +170,7 @@ function FallbackPage({ kind, addressWindow }: { kind: 'offline' | 'error'; addr
         </div>
       </main>
     </SceneEntranceLayout>
-    <dialog id="mine-maze" aria-labelledby="maze-title" aria-describedby="maze-help">
+    <dialog id="mine-maze" lang={displayLanguage} aria-labelledby="maze-title" aria-describedby="maze-help">
       <h2 id="maze-title">{maze.title}</h2>
       <p id="maze-help">{maze.help}</p>
       <canvas id="maze-board" width="208" height="176" aria-label={maze.board} />

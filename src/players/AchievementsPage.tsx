@@ -12,6 +12,7 @@ import './achievements.css';
 const pageSize = 48;
 
 const scrollLabels = {
+  lv: ['Iepriekšējās kategorijas', 'Nākamās kategorijas'],
   en: ['Previous categories', 'Next categories'],
   cs: ['Předchozí kategorie', 'Další kategorie'],
   de: ['Vorherige Kategorien', 'Weitere Kategorien'],
@@ -71,7 +72,7 @@ function revealGroup(strip: HTMLDivElement, button: HTMLButtonElement, vertical:
 function AchievementGroupStrip({ groups, selected, side = 'list', onSelect }: {
   groups: GroupOption[]; selected?: string; side?: GroupSide | 'list'; onSelect: (id: string) => void;
 }) {
-  const { language, text } = usePreferences();
+  const { displayLanguage, text } = usePreferences();
   const id = useId();
   const rail = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLDivElement>(null);
@@ -127,7 +128,7 @@ function AchievementGroupStrip({ groups, selected, side = 'list', onSelect }: {
   }
   function arrow(direction: 'previous' | 'next') {
     return <button type="button" className="achievement-group-arrow" data-direction={direction}
-      aria-label={scrollLabels[language][direction === 'previous' ? 0 : 1]} aria-controls={id}
+      aria-label={scrollLabels[displayLanguage][direction === 'previous' ? 0 : 1]} aria-controls={id}
       disabled={!scroll[direction]} onClick={() => scrollGroups(direction === 'previous' ? -1 : 1)}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <path d="m9 5 7 7-7 7" />
@@ -148,7 +149,7 @@ export function AchievementsPage({ server, progress: completion, url }: {
   server: string; progress: ReturnType<typeof useProfileProgress>; url: string;
 }) {
   const progress = useProfileCatalog<AchievementCatalog>(achievementsPath, server, readAchievementCatalog);
-  const { text, language, achievementView: defaultView, update } = usePreferences();
+  const { text, displayLanguage: language, achievementView: defaultView, update } = usePreferences();
   const labels = text.achievement;
   const [limit, setLimit] = useState(pageSize);
   const [hovered, setHovered] = useState('');

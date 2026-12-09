@@ -15,7 +15,7 @@ import { fetchProfileProgress } from './PlayerProgressPage';
 import './players.css';
 
 function PlayTime({ minutes }: { minutes?: number }) {
-  const { language, text } = usePreferences();
+  const { displayLanguage: language, text } = usePreferences();
   if (minutes === undefined) return <span>{text.playerPlayTime} —</span>;
   const format = (value: number, unit: 'hour' | 'minute') =>
     new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'short' }).format(value);
@@ -59,7 +59,7 @@ export function PlayerHead({ name }: { name: string }) {
 }
 
 function PlayerSignal({ pingMillis, compact = false }: { pingMillis: number; compact?: boolean }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const quality = pingMillis <= 75 ? 'good' : pingMillis <= 150 ? 'fair' : 'high';
   const qualityText = { good: text.playerPingGood, fair: text.playerPingFair, high: text.playerPingHigh }[quality];
   const ping = new Intl.NumberFormat(language).format(pingMillis);
@@ -74,7 +74,7 @@ type PlayerEntry = OnlinePlayer | (Partial<PlayerPlayTime> & { name: string });
 const modeIcons = { survival: '⚔', creative: '✦', adventure: '◆', spectator: '◉' };
 
 function LastSeenTime({ timestamp }: { timestamp: number }) {
-  const { language } = usePreferences();
+  const { displayLanguage: language } = usePreferences();
   const date = new Date(timestamp);
   return <time dateTime={date.toISOString()}>
     {new Intl.DateTimeFormat(language, { dateStyle: 'short', timeStyle: 'short' }).format(date)}
@@ -112,7 +112,7 @@ function PlayerRow({ player, server, live, summary }: {
 }
 
 export function PlayerDetails({ player }: { player: PlayerEntry }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const { playTimeMinutes } = player;
   const online = 'pingMillis' in player;
   const lastSeenAt = 'lastSeenAt' in player ? player.lastSeenAt : undefined;
@@ -133,12 +133,26 @@ export function PlayerDetails({ player }: { player: PlayerEntry }) {
 
 function CompactPlayerRow({ player, server }: { player: OnlinePlayer; server: string }) {
   return <li className="compact-player-row">
-    <a href={playerProfilePath(server, player.name)} onClick={followPageLink}>
+    <a href={playerProfilePath(server, player.name)} onClick={followPageLink} title={player.name}>
       <PlayerHead name={player.name} />
-      <span>{player.name}{player.operator === true && ' (OP)'}<PlayerYuzuBadge server={server} name={player.name} /></span>
+      <span className="compact-player-name">{player.name}{player.operator === true && ' (OP)'}<PlayerYuzuBadge server={server} name={player.name} /></span>
       <PlayerSignal pingMillis={player.pingMillis} compact />
     </a>
   </li>;
+}
+
+const compactRosterSize = 8;
+
+export function CompactPlayerRoster({ server, players = [] }: { server: string; players?: readonly OnlinePlayer[] }) {
+  const { text } = usePreferences();
+  return <div className="compact-roster-scroll" tabIndex={players.length > compactRosterSize ? 0 : undefined}
+    role="region" aria-label={text.onlinePlayers}>
+    <ul className="server-card-stats-rows" role="list" aria-label={text.onlinePlayers}>
+      {players.map(player => <CompactPlayerRow key={player.name.toLowerCase()} player={player} server={server} />)}
+      {Array.from({ length: Math.max(0, compactRosterSize - players.length) }, (_, index) =>
+        <li key={index} className="compact-player-row" data-vacant aria-hidden="true">—</li>)}
+    </ul>
+  </div>;
 }
 
 type RosterView = OnlinePlayersState | { status: 'denied'; code: 401 | 403 };
@@ -173,7 +187,7 @@ export function PlayerList({ server }: { server: string }) {
 }
 
 export function usePlayerRoster(server: string, compact = false) {
-  const { language } = usePreferences();
+  const { displayLanguage: language } = usePreferences();
   const subscribe = useOnlinePlayersSubscription();
   const [state, setState] = useState<RosterView>({ status: 'loading' });
   const [history, setHistory] = useState<PlayerListState>({ status: 'loading' });
@@ -214,8 +228,9 @@ export function usePlayerRoster(server: string, compact = false) {
         if (!receivedLive || (current.status !== 'ready' && current.status !== 'loading')) return current;
         const previousPlayers = [...current.previousPlayers ?? []];
         if (current.status === 'ready') {
-          for (const { name, playTimeMinutes, gameMode, operator, seenCreative } of current.players) {
-            if (playTimeMinutes !== undefined) previousPlayers.push({ name, playTimeMinutes, lastSeenAt: lastRosterAt,
+          for (const { name, playTimeMinutes, gameMode, operator, seenCreative, lastSeenHidden } of current.players) {
+            if (playTimeMinutes !== undefined) previousPlayers.push({ name, playTimeMinutes,
+              lastSeenAt: lastSeenHidden ? undefined : lastRosterAt,
               gameMode, operator, seenCreative });
           }
         }
@@ -241,7 +256,7 @@ const progressPaths = { achievements: achievementsPath, quests: questsPath };
 function PlayerDirectory({ server, entries, live, message }: {
   server: string; entries: PlayerEntry[]; live: boolean; message?: ReactNode;
 }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const { servers } = useServerDirectory();
   const instance = servers.find(entry => entry.alias === server);
   const tabs = instance?.tabs;
@@ -337,10 +352,11 @@ export function PlayerRoster({ server, compact = false }: { server: string; comp
   const { text } = usePreferences();
   const { state, history, players, previous } = usePlayerRoster(server, compact);
 
-  if (state.status === 'denied' || history.status === 'restricted') {
+  if (!compact && (state.status === 'denied' || history.status === 'restricted')) {
     const code = state.status === 'denied' ? state.code : history.status === 'restricted' ? history.code : 403;
-    return compact ? <p role="status">{text.onlinePlayersRestricted}</p> : <PageError code={code} />;
+    return <PageError code={code} />;
   }
+  const status = state.status === 'denied' ? 'restricted' : state.status;
   const message = {
     loading: text.playersLoading,
     offline: text.onlinePlayersOffline,
@@ -349,19 +365,18 @@ export function PlayerRoster({ server, compact = false }: { server: string; comp
     ready: text.onlinePlayersEmpty,
     disabled: compact ? text.onlinePlayersUnavailable : history.status === 'loading' ? text.playersLoading
       : history.status === 'error' ? text.playersLoadError : text.playersEmpty,
-  }[state.status];
+  }[status];
 
   const hasRows = players.length > 0 || previous.length > 0;
-  const notice = (state.status !== 'ready' && state.status !== 'disabled' || !hasRows)
-    ? <p className="online-players-message" role="status" data-state={state.status}>{message}</p> : undefined;
+  const showNotice = (status !== 'ready' && status !== 'disabled' || !hasRows) && !(compact && status === 'offline');
+  const noticeClass = !compact ? 'online-players-message'
+    : status === 'ready' || status === 'loading' ? 'online-player-sr' : 'compact-roster-status';
+  const notice = showNotice
+    ? <p className={noticeClass} role="status" data-state={status}>{message}</p> : undefined;
   return <div className="online-players" data-compact={compact}>
     {compact ? <>
       {notice}
-      {hasRows && <div className="players-scroll" tabIndex={0} role="region" aria-label={text.onlinePlayers}>
-        <ul className="online-players-grid" role="list" aria-label={text.onlinePlayers}>
-          {players.map(player => <CompactPlayerRow key={player.name.toLowerCase()} player={player} server={server} />)}
-        </ul>
-      </div>}
+      <CompactPlayerRoster server={server} players={players} />
     </> : <PlayerDirectory key={server} server={server} entries={[...players, ...previous]}
       live={state.status === 'ready' || state.status === 'offline'} message={notice} />}
   </div>;

@@ -16,6 +16,7 @@ type Display = Pick<PonderFrame, 'captions' | 'sceneToGui' | 'picking'> & { tick
 type PlaybackNotices = { omitted?: true; staticTextures?: true };
 
 const controls = {
+  lv: { inspect: 'Noklikšķini uz detaļas, lai uzzinātu tās lomu.', parts: 'Detaļas šajā kadrā' },
   en: { inspect: 'Click a part to see its role.', parts: 'Parts in this frame' },
   cs: { inspect: 'Klikni na součástku a zobrazí se její úloha.', parts: 'Součástky v tomto snímku' },
   de: { inspect: 'Klicke auf ein Teil, um seine Funktion zu sehen.', parts: 'Teile in diesem Bild' },
@@ -34,9 +35,9 @@ function sameOutline(a: PonderBlockHit | undefined, b: PonderBlockHit | undefine
 export function PonderPlayer({ server, scene, revision, autoplayReady, itemNavigation }: {
   server: string; scene: PonderScene; revision: string; autoplayReady: boolean; itemNavigation?: PonderItemNavigation;
 }) {
-  const { text, language } = usePreferences();
+  const { text, language, displayLanguage } = usePreferences();
   const labels = text.ponderPlayer;
-  const messages = controls[language];
+  const messages = controls[displayLanguage];
   const pumpSpeed = scene.schematic === 'create:mechanical_pump/speed';
   const viewport = useRef<HTMLDivElement>(null);
   const autoplay = useRef(true);

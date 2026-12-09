@@ -284,30 +284,38 @@
   font-size: 0.875rem;
 }
 
-.online-players[data-compact="true"] .players-scroll {
+.compact-roster-scroll {
+  --compact-roster-row-height: 1.4rem;
   container-type: inline-size;
-  max-block-size: 13rem;
+  max-block-size: calc(8 * var(--compact-roster-row-height) + 7 * var(--server-card-row-gap));
   overflow-y: auto;
-  padding: 0.25rem;
-}
-
-.online-players[data-compact="true"] .online-players-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-  gap: 0.25rem 0.5rem;
 }
 
 .compact-player-row {
-  container-type: inline-size;
+  display: grid;
+  align-items: center;
   min-inline-size: 0;
-  border: 1px solid var(--panel-border);
+  block-size: var(--compact-roster-row-height);
+  background: color-mix(in srgb, var(--text-color) 5%, var(--panel-background));
+}
+
+.compact-player-row:nth-child(even) {
+  background: color-mix(in srgb, var(--text-color) 10%, var(--panel-background));
+}
+
+.compact-player-row[data-vacant] {
+  padding-inline: 0.25rem;
+  color: var(--muted-text-color);
+  font-size: 0.85rem;
 }
 
 .compact-player-row a {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: 0.25rem;
   min-inline-size: 0;
-  padding: 0.125rem 0.375rem;
+  block-size: 100%;
+  padding-inline: 0.25rem;
   white-space: nowrap;
   font-size: clamp(0.75rem, calc((100cqi - 3rem) / 16), 0.875rem);
   font-weight: 700;
@@ -316,14 +324,21 @@
 
 .compact-player-row .online-player-latency { margin-inline-start: auto; }
 
+.compact-player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .compact-player-row .online-player-head {
   flex: none;
-  inline-size: 1.25rem;
+  inline-size: 1.1rem;
   font-size: 0.625rem;
 }
 
-.online-players-message + .players-scroll {
-  margin-block-start: 0.75rem;
+.compact-roster-status {
+  margin: 0 0 0.3rem;
+  color: var(--muted-text-color);
+  font-size: 0.8rem;
 }
 
 .online-player-latency {
@@ -365,10 +380,6 @@
   padding: 0.75rem 1rem;
   border-inline-start: 3px solid var(--panel-accent);
   background: var(--panel-background-raised);
-}
-
-.online-players[data-compact="true"] .online-players-message[data-state="ready"] {
-  padding: 0.25rem 0.5rem;
 }
 
 .online-players-message:is([data-state="offline"], [data-state="unavailable"], [data-state="restricted"]) {

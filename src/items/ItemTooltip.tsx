@@ -20,6 +20,9 @@ export type TooltipTarget<Element extends HTMLElement = HTMLElement> = {
 };
 
 const recipeHelpText = {
+  lv: { name: 'Recepšu palīdzība', recipes: 'Lai atvērtu recepti, izvēlies priekšmeta ikonu vēlreiz.',
+    mouse: 'Noklikšķini uz ikonas ar peles labo pogu, lai apskatītu lietojumu receptēs.',
+    touch: 'Pieskaries ikonai un turi to, lai apskatītu lietojumu receptēs.' },
   cs: { name: 'Nápověda k receptům', recipes: 'Pro zobrazení receptu vyberte ikonu předmětu ještě jednou.',
     mouse: 'Pravým kliknutím na ikonu otevřete použití v receptech.', touch: 'Podržením prstu na ikoně otevřete použití v receptech.' },
   en: { name: 'Recipe help', recipes: 'Select the item icon again to open its recipe.',
@@ -40,12 +43,12 @@ const recipeHelpText = {
 };
 
 function RecipeGestureHelp({ id }: { id: string }) {
-  const { language } = usePreferences();
+  const { displayLanguage } = usePreferences();
   const button = useRef<HTMLButtonElement>(null);
   const hint = useRef<HTMLSpanElement>(null);
   const [touch, setTouch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [open, setOpen] = useState(false);
-  const copy = recipeHelpText[language];
+  const copy = recipeHelpText[displayLanguage];
   useEffect(() => {
     const pointer = window.matchMedia('(pointer: coarse)');
     const update = () => setTouch(pointer.matches);
@@ -227,7 +230,7 @@ function useItemTooltip(item: CatalogItem | undefined) {
 }
 
 function ItemTooltipContent({ item, pinned, advanced, shortcut, data }: TooltipContentProps) {
-  const { language, text } = usePreferences();
+  const { displayLanguage: language, text } = usePreferences();
   const stack = usePayload(advanced ? data.stackUrl : undefined);
   const loading = data.loading || (advanced && stack === undefined);
   const exportedLines = data.shortcuts.find(entry => entry.id === shortcut)?.lines ?? data.lines;

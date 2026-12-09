@@ -10,7 +10,7 @@ export function CatalogImportNotice({ status, updating, partial }: {
   updating: boolean;
   partial?: { failed: boolean };
 }) {
-  const { language, text } = usePreferences();
+  const { displayLanguage: language, text } = usePreferences();
   const [clock, setClock] = useState<{ status: ImportStatus; elapsed: number }>();
   const running = status?.state === 'running' ? status : undefined;
   const progress = running && catalogImportProgress(running, clock?.status === running ? clock.elapsed : 0);
