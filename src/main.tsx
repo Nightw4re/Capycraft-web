@@ -3,11 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { equipmentPreviewPath } from './equipment/contract.mts';
 import { AccountAuthProvider } from './auth/AccountAuthProvider';
+import { prepareClerkEntry } from './auth/signInAgePreference.mts';
 import { NotificationProvider } from './notifications/Notifications';
 import { homePath, navigatePage, recoverHomeEvent } from './navigation';
 import { PreferencesProvider } from './PreferencesProvider';
 import { ServerDirectoryProvider } from './ServerDirectoryProvider';
 import './styles/fonts.css';
+
+if (import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim()) prepareClerkEntry();
 
 const root = document.documentElement;
 const modifierKeys = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph']);

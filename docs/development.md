@@ -19,6 +19,8 @@ Apply the startup and desktop/mobile rules in [AGENTS.md](../AGENTS.md). Choose 
 | --- | --- |
 | TypeScript and Storybook types | `npm run typecheck` |
 | Targeted API or data behavior | `node --test tests/<name>.test.mts` for the relevant [test file](../tests/) |
+| Home and About routes, navigation, and responsive layout | `npm run test:e2e -- home.spec.mjs about.spec.mjs` |
+| Privacy notice, publication guard, and indexing routes | `node --test tests/privacyNotice.test.mjs tests/legalPublication.test.mts` |
 | ATM10 browser behavior and standalone Ponder renderer | [Ponder browser regression tests](ponder.md#browser-regression-tests-for-atm10) |
 | Build or static fallback output | `npm run build`, writing to `dist/` |
 | Documentation | `node scripts/check-docs.mjs` and `git diff --check` |

@@ -6,12 +6,14 @@ import { useProgressItems } from './useProgressIcons';
 import './progress-board.css';
 
 const zoomLabels = {
+  lv: ['Attālināt', 'Tuvināt'],
   en: ['Zoom out', 'Zoom in'], cs: ['Oddálit', 'Přiblížit'], de: ['Verkleinern', 'Vergrößern'],
   fr: ['Zoom arrière', 'Zoom avant'], es: ['Alejar', 'Acercar'], ja: ['縮小', '拡大'],
   uk: ['Зменшити', 'Збільшити'],
 } as const;
 
 const missingLayoutLabels = {
+  lv: 'Serveris vēl nav nosūtījis spēles izkārtojumu.',
   en: 'The server has not provided the in-game layout yet.',
   cs: 'Rozložení ze hry zatím není k dispozici.',
   de: 'Das Layout aus dem Spiel ist noch nicht verfügbar.',
@@ -31,7 +33,7 @@ export function ProgressBoard<T extends ProgressNode>({ server, label, entries, 
   renderFrame?: (frame: ReactNode) => ReactNode;
 }) {
   const id = useId();
-  const { language } = usePreferences();
+  const { displayLanguage } = usePreferences();
   const { width, height, nodes, edges, concealedEdges, focus, images } = useMemo(
     () => layoutProgress(entries, decorations), [entries, decorations]);
   const artwork = useProgressItems(server, [...entries, ...decorations]);
@@ -49,7 +51,7 @@ export function ProgressBoard<T extends ProgressNode>({ server, label, entries, 
     (!target.entry.hideDependencyLines || target.entry.id === hovered)
     && (highlighted(source.entry.id) || highlighted(target.entry.id)))];
   const selected = tooltip && !selectedId && nodes.find(node => node.entry.id === hovered);
-  const [out, into] = zoomLabels[language];
+  const [out, into] = zoomLabels[displayLanguage];
   const placeTooltip = () => {
     const view = viewport.current;
     const button = anchorButton.current;
@@ -182,7 +184,7 @@ export function ProgressBoard<T extends ProgressNode>({ server, label, entries, 
     </div>;
 
   return <div className="progress-board">
-    {!focus && <p className="progress-board-message">{missingLayoutLabels[language]}</p>}
+    {!focus && <p className="progress-board-message">{missingLayoutLabels[displayLanguage]}</p>}
     <div className="progress-board-toolbar">
       <button type="button" aria-label={out} title={out} disabled={zoom <= 0.5}
         onClick={() => setZoom(current => current - 0.25)}>−</button>

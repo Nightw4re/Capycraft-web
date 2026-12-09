@@ -3,7 +3,11 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { accountPath } from '../src/auth/account.mts';
+import { modLicensesPath } from '../src/about/modLicenses.mts';
+import { leaderboardPath } from '../src/leaderboard.mts';
 import { clerkConfiguration, createAccountApi } from './accounts.mts';
+import { createModLicenses } from './modLicenses.mts';
+import { createLeaderboard } from './leaderboard.mts';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServerItemSearch, itemSearchPath } from './itemSearch.mts';
@@ -222,8 +226,19 @@ const progressCache = createProgressCache(database, async server => {
     return origin;
   }
 });
-const serveAchievements = createAchievements(instances, roster.getNames, progressCache);
-const serveQuests = createQuests(instances, roster.resolvePlayer, progressCache);
+const clerkConfig = clerkConfiguration();
+const supporters = createSupporters(database, clerkConfig?.clerk ?? null);
+const serveAccount = createAccountApi(database, instances, supporters, clerkConfig, server => onlinePlayers.refreshPrivacy(server));
+const serveDonations = createDonations();
+const { privacy } = serveAccount;
+const serveAchievements = createAchievements(instances, roster.getNames, progressCache,
+  (server, name) => !privacy.hasHidden(server, name, 'achievements'));
+const serveQuests = createQuests(instances, roster.resolvePlayer, progressCache,
+  (server, name) => !privacy.hasHidden(server, name, 'quests'));
+const serveLeaderboard = createLeaderboard(instances, roster.getNames,
+  { achievements: serveAchievements.getProgress, quests: serveQuests.getProgress },
+  (server, name) => privacy.hasHidden(server, name));
+const modLicenses = createModLicenses(database, instances);
 const serveItemPage = createItemPages(catalogs.keys(), (server, path) => readCatalogResource(catalogs.get(server)!, path),
   () => readFile(new URL('../dist/index.html', import.meta.url), 'utf8'));
 const searchItems = createServerItemSearch(catalogs);
@@ -232,18 +247,16 @@ const hasLegacyPlayerFeed = feeds.some(feed => feed.server === defaultAlias);
 const directory = createServerDirectory(database, instances, () =>
   hasLegacyPlayerFeed || existsSync(resolve(catalogDirectory, 'catalog.json')), catalogs,
 );
-const onlinePlayers = createOnlinePlayers(instances, playerStats);
+const onlinePlayers = createOnlinePlayers(instances, playerStats, (server, name) => privacy.hasHidden(server, name, 'lastSeen'));
 const equipment = createLocalEquipment(database, process.env);
-const clerkConfig = clerkConfiguration();
-const supporters = createSupporters(database, clerkConfig?.clerk ?? null);
-const serveAccount = createAccountApi(database, instances, supporters, clerkConfig);
-const serveDonations = createDonations();
 
 const api = createServer(async (request, response) => {
   const path = request.url?.split('?', 1)[0];
   if (path === accountPath) return void serveAccount(request, response);
   if (path === donationsPath) return void serveDonations(request, response);
   if (path === supportersPath) return void supporters.serve(request, response);
+  if (path === modLicensesPath) return modLicenses.serve(request, response);
+  if (path === leaderboardPath) return void serveLeaderboard(request, response);
   if (serveItemPage(request, response, path)) return;
   if (path === serverDirectoryPath) return void directory.serve(request, response);
   if (path === achievementsPath) return void serveAchievements(request, response);
@@ -280,8 +293,11 @@ const api = createServer(async (request, response) => {
   try {
     const equipmentView = params.get('equipment');
     if (equipmentView && server !== null) {
+      const name = params.get('player') ?? '';
       await equipment.serve(request, response, server, instances.get(server)?.webcraft?.origin,
-        params.get('player') ?? '', equipmentView, params.get('hash'));
+        name, equipmentView, params.get('hash'),
+        () => privacy.hasHidden(server, name, equipmentView === 'inventory' ? 'inventory' : 'equipment'),
+        () => privacy.hasHidden(server, name, 'inventory'));
       return;
     }
     const online = params.get('online') === '1';
@@ -325,7 +341,12 @@ api.once('close', onlinePlayers.stop);
 api.once('close', equipment.start(instances, onlinePlayers.lists));
 api.listen(8787, '127.0.0.1', () => {
   console.log('Capycraft player API listening on http://127.0.0.1:8787');
-  api.once('close', directory.start(live.refreshDirectory));
+  api.once('close', directory.start(() => {
+    live.refreshDirectory();
+    void modLicenses.refresh(directory.runningSessions()).catch(error => {
+      console.warn('Could not refresh the mod license cache.', error);
+    });
+  }));
   const inboxes = new Map<string, string>();
   const legacyServer = process.env.CAPYCRAFT_ITEM_SERVER?.trim() || defaultAlias;
   if (instances.has(legacyServer)) {

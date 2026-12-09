@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { usePreferences } from '../PreferencesProvider';
 
-const sectionLabels = { en: 'Section', cs: 'Část', de: 'Abschnitt', es: 'Sección', fr: 'Section', ja: 'セクション', uk: 'Розділ' };
+const sectionLabels = { en: 'Section', cs: 'Část', de: 'Abschnitt', es: 'Sección', fr: 'Section', ja: 'セクション', uk: 'Розділ', lv: 'Sadaļa' };
 const pumpSections = {
+  lv: ['Sūkņa darbības attālums', 'Rotācija un plūsma', 'Sūkņu apvienošana', 'Sūknēšanas virziens'],
   en: ['Pump range', 'Rotation and flow', 'Combining pumps', 'Pump direction'],
   cs: ['Dosah pumpy', 'Otáčky a průtok', 'Kombinace pump', 'Směr čerpání'],
 } as const;
@@ -16,11 +17,11 @@ export function PonderTimeline({ min, max, position, rate, keyframes, pumpSpeed,
   min: number; max: number; position: number; rate: number; keyframes: readonly number[];
   pumpSpeed: boolean; disabled: boolean; onSeek: (tick: number) => void;
 }) {
-  const { language, text: { ponderPlayer: labels } } = usePreferences();
+  const { displayLanguage, text: { ponderPlayer: labels } } = usePreferences();
   const id = useId();
   const active = keyframes.filter(tick => tick <= position).length - 1;
-  const chapter = (index: number) => (pumpSpeed ? pumpSections[language === 'cs' ? 'cs' : 'en'][index] : undefined)
-    ?? `${sectionLabels[language]} ${index + 1}`;
+  const chapter = (index: number) => (pumpSpeed ? pumpSections[displayLanguage === 'cs' || displayLanguage === 'lv' ? displayLanguage : 'en'][index] : undefined)
+    ?? `${sectionLabels[displayLanguage]} ${index + 1}`;
   const elapsed = `${time(position, rate)} / ${time(max, rate)}`;
 
   return <div className="ponder-timeline">

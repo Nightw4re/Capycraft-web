@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from 'react';
-import type { languageOptions } from '../preferences';
+import type { LanguageFlag } from '../preferences';
 import type { ServerStatus } from '../serverDirectoryTypes';
 import { ServerStatusIndicator } from '../layout/StatusDot';
 import { useHeaderDisclosure } from './useHeaderDisclosure';
@@ -8,7 +8,7 @@ type Option<Value extends string> = {
   value: Value;
   label: string;
   lang?: string;
-  flag?: typeof languageOptions[number]['flag'];
+  flag?: LanguageFlag;
   swatchColor?: string;
   iconSrc?: string;
   status?: { value: ServerStatus; label: string };
@@ -65,6 +65,34 @@ export function HeaderPicker<Value extends string>({ label, value, options, swat
     buttons[Math.min(Math.max(next, 0), buttons.length - 1)]?.focus();
   }
 
+  function renderOption(option: Option<Value>) {
+    return <button
+      key={option.value}
+      type="button"
+      role="option"
+      data-placeholder={option.placeholder || undefined}
+      aria-selected={option.value === value}
+      aria-label={swatches ? option.label : option.status ? `${option.label} (${option.status.label})` : undefined}
+      lang={option.lang}
+      title={swatches ? option.label : option.status?.label}
+      tabIndex={-1}
+      onClick={() => { onChange(option.value); closeAndFocus(); }}
+    >
+      {swatches ? (
+        <span className="header-color-swatch" style={{ backgroundColor: option.swatchColor }} aria-hidden="true" />
+      ) : (
+        <>
+          {option.flag && <span className="header-language-flag" data-flag={option.flag} aria-hidden="true" />}
+          {option.status && <ServerStatusIndicator status={option.status.value} />}
+          {option.iconSrc && <img className="header-picker-option-icon" src={option.iconSrc} alt="" width={20} height={20} />}
+          {option.placeholder && <span aria-hidden="true">›</span>}
+          {option.label}
+          {option.placeholder && <span aria-hidden="true">‹</span>}
+        </>
+      )}
+    </button>;
+  }
+
   return (
     <div className="header-picker" data-swatches={swatches} ref={root} onBlur={onBlur} onKeyDown={onKeyDown}>
       <button
@@ -101,33 +129,7 @@ export function HeaderPicker<Value extends string>({ label, value, options, swat
       </button>
       {open && (
         <div className="header-picker-options header-popup" id={id} ref={list} role="listbox" aria-label={label} onKeyDown={moveFocus}>
-          {options.map(option => (
-            <button
-              key={option.value}
-              type="button"
-              role="option"
-              data-placeholder={option.placeholder || undefined}
-              aria-selected={option.value === value}
-              aria-label={swatches ? option.label : option.status ? `${option.label} (${option.status.label})` : undefined}
-              lang={option.lang}
-              title={swatches ? option.label : option.status?.label}
-              tabIndex={-1}
-              onClick={() => { onChange(option.value); closeAndFocus(); }}
-            >
-              {swatches ? (
-                <span className="header-color-swatch" style={{ backgroundColor: option.swatchColor }} aria-hidden="true" />
-              ) : (
-                <>
-                  {option.flag && <span className="header-language-flag" data-flag={option.flag} aria-hidden="true" />}
-                  {option.status && <ServerStatusIndicator status={option.status.value} />}
-                  {option.iconSrc && <img className="header-picker-option-icon" src={option.iconSrc} alt="" width={20} height={20} />}
-                  {option.placeholder && <span aria-hidden="true">›</span>}
-                  {option.label}
-                  {option.placeholder && <span aria-hidden="true">‹</span>}
-                </>
-              )}
-            </button>
-          ))}
+          {options.map(renderOption)}
         </div>
       )}
     </div>

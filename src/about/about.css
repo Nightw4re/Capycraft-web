@@ -1,0 +1,126 @@
+.about-page .page-layout {
+  max-width: 57rem;
+}
+
+.about-navigation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.about-navigation a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-background);
+  color: var(--text-color);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.about-navigation a:hover,
+.about-navigation a[aria-current="page"] {
+  border-color: var(--panel-accent);
+  background: var(--panel-background-raised);
+}
+
+.about-navigation a[aria-current="page"] {
+  box-shadow: inset 0 -2px var(--panel-accent);
+}
+
+@media (max-width: 32rem) {
+  .about-navigation {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .about-navigation a {
+    display: grid;
+    padding-inline: 0.5rem;
+    font-size: 0.875rem;
+    hyphens: auto;
+  }
+}
+
+.about-page a:focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: 2px;
+}
+
+.about-page :is(article, .info-panel-note, dd, section) a {
+  color: var(--panel-accent);
+  font-weight: 600;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.about-page :is(article, .info-panel-note, dd, section) a:hover {
+  color: var(--text-color);
+  text-decoration-thickness: 2px;
+}
+
+.about-page :is(article, .info-panel-note, dd, section) a:is([href^="https://"], [href^="http://"]):not(.discord-invite)::after {
+  content: "↗" / "";
+  display: inline-block;
+  margin-inline-start: 0.3em;
+  font: 0.85em/1 system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.about-title,
+.about-subtitle,
+.about-page article h2 {
+  color: var(--text-color);
+  font-family: var(--font-heading);
+  line-height: 1.25;
+}
+
+.about-title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.65rem, 4vw, 2.4rem);
+}
+
+.about-subtitle,
+.about-page article h2 {
+  margin: 1.5rem 0 0.5rem;
+  font-size: clamp(1.1rem, 3vw, 1.35rem);
+}
+
+.about-page article p {
+  margin: 0.75rem 0;
+}
+
+.about-page article ul {
+  padding-inline-start: 1.5rem;
+}
+
+.about-page article li + li {
+  margin-block-start: 0.25rem;
+}
+
+.about-page article section:last-child p:last-child {
+  margin-block-end: 0;
+}
+
+.mod-licenses .mod-license-list {
+  padding: 0;
+  list-style: none;
+}
+
+.mod-license-list li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--panel-border);
+  overflow-wrap: anywhere;
+}
+
+.mod-license-list li span {
+  color: var(--muted-text-color);
+}

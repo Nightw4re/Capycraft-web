@@ -156,6 +156,14 @@
   background: linear-gradient(#aa151b 25%, #f1bf00 25% 75%, #aa151b 75%);
 }
 
+.header-language-flag[data-flag="lv"] {
+  background: linear-gradient(#9d2235 40%, white 40% 60%, #9d2235 60%);
+}
+
+.header-language-flag[data-flag="tlh"] {
+  background: #8f1722 url('../../assets/klingon-language-flag.svg?inline') center / cover no-repeat;
+}
+
 .header-picker-options {
   max-block-size: max(3.5rem, calc(100dvh - var(--header-height) - 1rem));
   overflow-y: auto;
@@ -396,6 +404,43 @@
   .header-sign-in-trigger {
     gap: 0.25rem;
     padding-inline: 0.25rem;
+  }
+}
+
+.header-sign-in[data-age-declaration] {
+  display: flex;
+  align-items: center;
+}
+
+.header-sign-in[data-age-declaration] .header-sign-in-trigger {
+  max-inline-size: clamp(5.5rem, 26vw, 14rem);
+  white-space: normal;
+}
+
+.header-sign-in[data-age-declaration] .header-sign-in-label {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  clip-path: none;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+
+.header-controls .header-age-reset {
+  min-inline-size: 2rem;
+  padding: 0.125rem;
+  border: 1px solid var(--button-border);
+  background: var(--button-fill);
+}
+
+.header-controls .header-age-reset:hover {
+  background: var(--button-hover);
+}
+
+@media (max-width: 35rem) {
+  .header-sign-in[data-age-declaration] .header-sign-in-icon {
+    display: none;
   }
 }
 

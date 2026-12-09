@@ -6,6 +6,8 @@ export type Exposure = 'public' | 'internal';
 
 export type Instance = {
   alias: string;
+  name?: string;
+  order?: number;
   tabs: readonly ServerPage[];
   inbox?: string;
   catalog?: string;
@@ -83,11 +85,31 @@ export function itemCatalogDirectories(instances: ReadonlyMap<string, Instance>,
 }
 
 function parseInstance(folder: string, value: unknown, directory: string): Instance {
-  if (!value || typeof value !== 'object' || !('webcraftUrl' in value) || typeof value.webcraftUrl !== 'string') {
-    throw new Error('Set webcraftUrl to the WebCraft HTTP origin.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('An instance configuration must be a JSON object.');
   }
   const alias = 'alias' in value ? value.alias : folder;
   if (!isServerAlias(alias)) throw new Error('Use lowercase letters, digits, and hyphens in the server alias.');
+  const name = 'name' in value ? value.name : undefined;
+  if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 160)) {
+    throw new Error('name must be a non-empty label of up to 160 characters.');
+  }
+  const order = 'order' in value ? value.order : undefined;
+  if (order !== undefined && (typeof order !== 'number' || !Number.isSafeInteger(order) || order < 0)) {
+    throw new Error('order must be a non-negative integer.');
+  }
+  const storage = { alias, name: name?.trim(), order, inbox: join(directory, 'imports'), catalog: join(directory, 'catalog') };
+  if (!('webcraftUrl' in value)) {
+    if (!name || Object.keys(value).some(key => !['alias', 'name', 'order', 'tabs'].includes(key))) {
+      throw new Error('Set webcraftUrl for live settings, or name the catalog-only instance.');
+    }
+    const tabs = 'tabs' in value ? value.tabs : ['items'];
+    if (!Array.isArray(tabs) || tabs.length > 1 || tabs.some(tab => tab !== 'items')) {
+      throw new Error('An instance without webcraftUrl can only enable the Items tab.');
+    }
+    return { ...storage, tabs };
+  }
+  if (typeof value.webcraftUrl !== 'string') throw new Error('Set webcraftUrl to the WebCraft HTTP origin.');
   const url = new URL(value.webcraftUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
     throw new Error('webcraftUrl must be an HTTP or HTTPS origin without credentials or a path.');
@@ -134,7 +156,7 @@ function parseInstance(folder: string, value: unknown, directory: string): Insta
     throw new Error('tabs must list enabled items, players, achievements, quests or Ponder at most once each.');
   }
   return {
-    alias, tabs, inbox: join(directory, 'imports'), catalog: join(directory, 'catalog'),
+    ...storage, tabs,
     webcraft: { origin: url.origin, tokenEnv, accountLinkTokenEnv, info, status, directoryTransport, onlinePlayersTransport,
       playerHistory, playerRoster, achievements, quests, ponder },
   };

@@ -43,7 +43,7 @@ export function pageMetadata(page: ServerPage | 'home' | 'notFound', server?: st
   return { ...section, name: `${section.name} · ${server}` };
 }
 
-export function profileName(page: ServerPage | 'home' | 'notFound', params: URLSearchParams) {
+export function profileName(page: ServerPage | 'home' | 'about' | 'notFound', params: URLSearchParams) {
   const name = params.get('player');
   return (page === 'players' || page === 'achievements') && name && /^[A-Za-z0-9_]{1,16}$/.test(name)
     ? name : undefined;

@@ -13,7 +13,7 @@ export { serverDirectoryPath };
 const pollInterval = 60_000;
 const timeout = 5_000;
 
-type Snapshot = { status: ServerStatus; information?: ServerInformation; lastSeenAt?: number; fresh: boolean };
+type Snapshot = { status: ServerStatus; information?: ServerInformation; lastSeenAt?: number; startedAt?: number; fresh: boolean };
 
 async function readFeed(url: string, token?: string): Promise<FeedResult> {
   let response;
@@ -132,7 +132,7 @@ export function createServerDirectory(
     applyResults(alias, statusResult, infoResult, true);
   }
 
-  function applyResults(alias: string, statusResult: FeedResult, infoResult: FeedResult, received: boolean) {
+  function applyResults(alias: string, statusResult: FeedResult, infoResult: FeedResult, received: boolean, observedInfo = received) {
     const reported = fields(statusResult.data)?.status;
     const status = reported === 'starting' || reported === 'ready' || reported === 'stopping' ? reported : undefined;
     const current = snapshots.get(alias)!;
@@ -154,6 +154,11 @@ export function createServerDirectory(
       current.information = latestInformation;
     }
     current.fresh = fresh;
+    if (fresh && observedInfo && information.uptimeSeconds !== undefined) {
+      current.startedAt = Date.now() - information.uptimeSeconds * 1000;
+    } else if (status === 'starting' || status === 'stopping' || (observedInfo && information?.uptimeSeconds === undefined)) {
+      current.startedAt = undefined;
+    }
     current.status = status ?? (statusResult.reachable || infoResult.reachable ? 'unavailable'
       : current.lastSeenAt === undefined ? 'waiting' : 'offline');
   }
@@ -174,7 +179,7 @@ export function createServerDirectory(
         for (const [feed, result] of updates) results.set(feed, result);
         try {
           applyResults(alias, results.get('server-status') ?? unreachable, results.get('server-info') ?? unreachable,
-            Array.from(updates.values()).some(result => result.data !== undefined));
+            Array.from(updates.values()).some(result => result.data !== undefined), updates.get('server-info')?.data !== undefined);
           onChange();
         } catch (error) {
           console.warn(`Could not refresh server information for ${alias}.`, error);
@@ -208,15 +213,17 @@ export function createServerDirectory(
 
   async function snapshot() {
     // The legacy alias also reserves an import destination on a fresh installation.
-    const visibleInstances = Array.from(instances.values()).filter(instance => instance.webcraft || hasLegacyServer());
-    const servers = await Promise.all(visibleInstances.map(async ({ alias, tabs: configuredTabs, webcraft }): Promise<ServerSummary> => {
+    const visibleInstances = Array.from(instances.values())
+      .filter(instance => instance.webcraft || instance.inbox || hasLegacyServer())
+      .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER));
+    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft }): Promise<ServerSummary> => {
       const tabs = configuredTabs.filter(tab => tab !== 'ponder');
       const snapshot = snapshots.get(alias)!;
-      if (webcraft && !snapshot.information) {
+      if ((webcraft || inbox) && !snapshot.information) {
         const catalog = catalogs.get(alias);
-        const onlinePlayers = webcraft.onlinePlayersTransport && tabs.includes('players');
-        const achievements = webcraft.achievements && tabs.includes('achievements');
-        const quests = webcraft.quests && tabs.includes('quests');
+        const onlinePlayers = webcraft?.onlinePlayersTransport && tabs.includes('players');
+        const achievements = webcraft?.achievements && tabs.includes('achievements');
+        const quests = webcraft?.quests && tabs.includes('quests');
         let items = false;
         if (catalog && tabs.includes('items')) {
           const manifest = await readFile(join(catalog, 'catalog.json'), 'utf8').then(text => fields(JSON.parse(text))).catch(() => undefined);
@@ -226,7 +233,7 @@ export function createServerDirectory(
         }
         const availableTabs = { items, players: onlinePlayers, achievements, quests };
         return {
-          alias, status: snapshot.status, lastSeenAt: snapshot.lastSeenAt,
+          alias, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt,
           tabs: tabs.filter(tab => availableTabs[tab]),
           access: items ? 'catalog' : onlinePlayers ? 'players' : achievements ? 'achievements'
             : quests ? 'quests' : 'pending',
@@ -234,7 +241,7 @@ export function createServerDirectory(
       }
       const { playersOnline, uptimeSeconds, performance, ...information } = snapshot.information ?? {};
       return {
-        alias, tabs, status: snapshot.status, lastSeenAt: snapshot.lastSeenAt, ...information,
+        alias, tabs, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt, ...information,
         ...(snapshot.fresh ? { playersOnline, uptimeSeconds, performance } : { lastKnownPlayersOnline: playersOnline }),
       };
     }));
@@ -251,5 +258,10 @@ export function createServerDirectory(
     response.end(JSON.stringify({ servers: await snapshot() }));
   }
 
-  return { start, serve, snapshot };
+  function runningSessions() {
+    return [...snapshots].flatMap(([alias, state]) => state.fresh && state.startedAt !== undefined
+      ? [{ alias, name: state.information?.name ?? alias, startedAt: state.startedAt }] : []);
+  }
+
+  return { start, serve, snapshot, runningSessions };
 }

@@ -16,9 +16,10 @@ type WinterSceneProps = {
 };
 
 export function WinterScene({ animate = true, children, page, server, playerProfile, onClearServer, panelsRef }: WinterSceneProps) {
-  const { text } = usePreferences();
+  const { text, aboutText } = usePreferences();
   const label = isServerPage(page) ? text[page]
-    : page === 'notFound' ? text.pageErrors[404].title : text.information;
+    : page === 'notFound' ? text.pageErrors[404].title
+    : page === 'about' ? aboutText.navigation : text.information;
   const content = useRef<HTMLElement>(null);
 
   useLayoutEffect(() => {

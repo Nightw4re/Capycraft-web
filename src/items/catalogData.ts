@@ -6,7 +6,7 @@ import {
 import { isItemId } from './itemRoutes.mts';
 import { isPreviewIconName, parseAtlasIcon } from './previewAtlas.mts';
 import { catalogSubdirectory } from '../minecraftServers.mjs';
-import type { Language } from '../preferences';
+import { standardLanguage, type Language } from '../preferences';
 
 export type ItemSprite = {
   url: string;
@@ -167,7 +167,7 @@ function legacyCatalog(items: CatalogItem[]): Catalog {
     async getPage({ language, page, query }) {
       let order = orders.get(language);
       if (!order) {
-        const collator = new Intl.Collator(language, { numeric: true });
+        const collator = new Intl.Collator(standardLanguage(language), { numeric: true });
         order = [...index].sort((a, b) => collator.compare(a.item.name, b.item.name) || collator.compare(a.item.id, b.item.id));
         orders.set(language, order);
       }
