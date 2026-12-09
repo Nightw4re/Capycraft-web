@@ -47,6 +47,7 @@ export default {
   supportNoPerks: "Faire un don ne donne aucun avantage en jeu : tout le monde joue de la même façon. Merci d’aider à faire tourner le serveur !",
   supportRole: "Toute personne qui contribue reçoit le rôle Yuzu Club sur notre Discord en remerciement.",
   supportDonate: "Faire un don avec PayPal",
+  supportDonateRevolut: "Faire un don avec Revolut",
   supportSoon: "Les dons ouvriront bientôt.",
   supportUnavailable: "Les informations sur les dons sont actuellement indisponibles.",
   supportClaim: "Pour recevoir le rôle, indique ton nom d’utilisateur Discord dans la note PayPal. Connecte-toi ici avec Discord pour voir aussi ton badge yuzu sur le site.",

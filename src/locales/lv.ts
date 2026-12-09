@@ -95,6 +95,7 @@ export default {
   supportProgress: (covered: string, cost: string) => `Šomēnes segti ${covered} no ${cost}`, supportProgressLabel: 'Šomēnes segtās servera izmaksas', supportCarried: (amount: string) => `Ieskaitot ${amount} no iepriekšējā mēneša`,
   supportNoPerks: 'Ziedojumi nedod priekšrocības spēlē; visi spēlē ar vienādiem noteikumiem. Paldies, ka palīdzi uzturēt serveri!', supportRole: 'Ikviens ziedotājs pateicībā saņem Yuzu Club lomu mūsu Discord serverī.', supportDonate: 'Ziedot ar PayPal', supportSoon: 'Ziedojumus drīzumā varēs veikt.',
   supportUnavailable: 'Informācija par ziedojumiem pašlaik nav pieejama.',
+  supportDonateRevolut: 'Ziedot ar Revolut',
   supportClaim: 'Lai saņemtu lomu, PayPal piezīmē norādi savu Discord lietotājvārdu. Pieraksties šeit ar Discord, lai redzētu arī savu yuzu nozīmīti vietnē.', supportClaimNamed: (name: string) => `Lai saņemtu lomu, PayPal piezīmē norādi savu Discord lietotājvārdu: ${name}.`,
   yuzuClub: 'Yuzu Club', yuzuMember: 'Yuzu Club: paldies par servera atbalstu!', thanksShow: 'Rādīt mani pateicību sarakstā', thanksHide: 'Slēpt mani pateicību sarakstā', thanksTitle: 'Paldies, Yuzu Club!', thanksUpdateFailed: 'Neizdevās atjaunināt pateicību sarakstu. Mēģini vēlreiz.',
   dashboard: 'Spēlētāju panelis', leaderboard: 'Spēlētāju tops', leaderboardVacant: 'Brīva vieta', leaderboardEmpty: 'Topam vēl nav reģistrēts progress.', dashboardSoon: 'Spēlētāju panelis vēl tiek izstrādāts.',

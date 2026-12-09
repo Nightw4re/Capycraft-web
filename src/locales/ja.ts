@@ -47,6 +47,7 @@ export default {
   supportNoPerks: "寄付してもゲーム内の特典はありません。全員が同じ条件で遊べます。サーバーの運営を支えてくれてありがとう！",
   supportRole: "寄付してくれた方には、お礼として Discord で Yuzu Club ロールをお贈りします。",
   supportDonate: "PayPal で寄付",
+  supportDonateRevolut: "Revolut で寄付",
   supportSoon: "寄付の受付はまもなく始まります。",
   supportUnavailable: "現在、寄付に関する情報をご利用いただけません。",
   supportClaim: "ロールを受け取るには、PayPal のメモに Discord のユーザー名を書いてください。ここで Discord でサインインすると、サイトでもゆずバッジが表示されます。",
