@@ -129,7 +129,8 @@ export function createServerDirectory(
       const internal = exposure === 'internal';
       if (internal && !token) return { reachable: true };
       const url = `${origin}/api/v1/${internal ? 'internal/' : ''}${feed}`;
-      const authorization = internal ? token : undefined;
+      // WebCraft 1.0 requires WEBCRAFT_TOKEN on every connection once it is set, public feeds included.
+      const authorization = token;
       if (feed === 'server-status') return readFeed(url, authorization);
 
       const preferred = await readFeed(`${url}?iconFormat=webp`, authorization);
