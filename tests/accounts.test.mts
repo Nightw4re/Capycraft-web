@@ -90,7 +90,7 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   const origin = await listen(webcraft);
   t.after(() => { webcraft.closeAllConnections(); webcraft.close(); });
   const webcraftConfig = {
-    origin, accountLinkTokenEnv: 'CAPYCRAFT_TEST_LINK_TOKEN', info: 'public', status: 'public',
+    origin, tokenEnv: 'CAPYCRAFT_TEST_LINK_TOKEN', accountLinks: true, info: 'public', status: 'public',
     directoryTransport: 'http', playerHistory: false,
   } as const;
   const instances: ReadonlyMap<string, Instance> = new Map(['universum', 'second'].map(alias =>
@@ -127,7 +127,7 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   assert.equal(calls.length, 0);
 
   handler = createAccountApi(database, new Map([['universum', {
-    alias: 'universum', tabs: [], webcraft: { ...webcraftConfig, accountLinkTokenEnv: undefined },
+    alias: 'universum', tabs: [], webcraft: { ...webcraftConfig, accountLinks: false },
   }]]));
   const unconfigured = await get(alice);
   assert.equal(unconfigured.status, 200);

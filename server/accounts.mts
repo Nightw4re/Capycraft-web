@@ -94,11 +94,10 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
   onPrivacyChange: (server: string) => void = () => {}) {
   const destinations = new Map<string, { url: URL; token: string }>();
   for (const { alias, webcraft } of instances.values()) {
-    if (!webcraft?.accountLinkTokenEnv) continue;
-    const token = webcraftToken(webcraft.accountLinkTokenEnv);
-    if (token && token !== webcraftToken(webcraft.tokenEnv)) {
-      destinations.set(alias, { url: new URL(redeemPath, webcraft.origin), token });
-    }
+    if (!webcraft?.accountLinks) continue;
+    // Same WEBCRAFT_TOKEN as the instance's other internal routes
+    const token = webcraftToken(webcraft.tokenEnv);
+    if (token) destinations.set(alias, { url: new URL(redeemPath, webcraft.origin), token });
   }
 
   database.exec(`

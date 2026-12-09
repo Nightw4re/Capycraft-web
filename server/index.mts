@@ -12,7 +12,7 @@ import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServerItemSearch, itemSearchPath } from './itemSearch.mts';
 import { createServerItemRecipeUses, itemRecipeUsesPath } from './itemRecipeUses.mts';
-import { instanceDirectory, itemCatalogDirectories, loadInstances, webcraftToken } from './instances.mts';
+import { checkWebcraftTokens, instanceDirectory, itemCatalogDirectories, loadInstances, webcraftToken } from './instances.mts';
 import { catalogPrefix, readCatalogResource, serveCatalog } from './itemCatalog.mts';
 import { createItemPages } from './itemPages.mts';
 import { createServerDirectory, serverDirectoryPath } from './serverDirectory.mts';
@@ -40,6 +40,7 @@ const requestTimeoutMs = 5_000;
 const instancesRoot = instanceDirectory(process.env.CAPYCRAFT_INSTANCE_DIR);
 mkdirSync(instancesRoot, { recursive: true });
 const instances = loadInstances(instancesRoot);
+checkWebcraftTokens(instances);
 
 function configuredFeeds(value: string | undefined) {
   const configError = 'WEBCRAFT_PLAYER_FEEDS must be a JSON array of WebCraft URLs, feed tokens and optional server aliases.';
