@@ -323,7 +323,8 @@ test('the directory survives an initial refusal, rejected subscription and a res
     client.send(JSON.stringify({ id, type, response: { status, body } }));
   upstream.on('upgrade', (request, socket, head) => {
     assert.equal(request.url, '/api/v1/ws');
-    assert.equal(request.headers.authorization, undefined);
+    // WebCraft 1.0 requires the connection token on the public socket too.
+    assert.equal(request.headers.authorization, `Bearer ${token}`);
     if (++attempts === 1) {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
       return;

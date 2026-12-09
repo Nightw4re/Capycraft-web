@@ -19,7 +19,8 @@ export function subscribeWebcraftDirectory(
 
   function subscribe(exposure: Exposure, group: DirectoryFeed[]) {
     const internal = exposure === 'internal';
-    const token = internal ? webcraftToken(webcraft.tokenEnv) : undefined;
+    // WebCraft 1.0 requires WEBCRAFT_TOKEN on every connection once it is set, the public socket included.
+    const token = webcraftToken(webcraft.tokenEnv);
     if (internal && !token) {
       onResults(new Map(group.map(feed => [feed, { reachable: true }])));
       return () => {};
