@@ -1,5 +1,6 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import logo from '../../assets/capycraft-winter-logo.png';
+import { aboutPath } from '../about/aboutRoutes';
 import { followPageLink, homePath, navigatePage, playerProfilePath, serverPath, type Page, type PlayerProfileTab } from '../navigation';
 import { usePreferences } from '../PreferencesProvider';
 import { useServerDirectory } from '../ServerDirectoryProvider';
@@ -45,7 +46,7 @@ export function SceneHeaderLogo({ ready, current, onClick, target }: {
 
 export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => window.scrollTo(0, 0),
   page, server, playerProfile, onClearServer }: SceneHeaderProps) {
-  const { text } = usePreferences();
+  const { text, aboutText } = usePreferences();
   const servers = useServerDirectory().servers.filter(entry => entry.access !== 'pending' || entry.alias === server);
   const selectedServer = servers.find(entry => entry.alias === server);
   const section = page === 'achievements' ? 'players' : isServerPage(page) ? page : undefined;
@@ -63,6 +64,8 @@ export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => w
         {page && (
           <nav className="scene-header-navigation" aria-label={text.mainNavigation}>
             <a href={homePath} aria-current={page === 'home' ? 'page' : undefined} onClick={navigateHome}>{text.homeNav}</a>
+            <a className="scene-about-link" href={aboutPath} aria-current={page === 'about' ? 'page' : undefined}
+              onClick={followPageLink}>{aboutText.navigation}</a>
             {servers.length > 0 && (
               <div className="scene-server-picker">
                 <ServerPicker label={text.serverPicker} value={selectedServer?.alias ?? ''}
@@ -70,7 +73,7 @@ export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => w
                   onChange={value => {
                     if (!value) {
                       onClearServer?.();
-                      navigatePage(section === 'players' ? playersPath : homePath);
+                      if (page !== 'about') navigatePage(section === 'players' ? playersPath : homePath);
                       return;
                     }
                     const nextServer = servers.find(entry => entry.alias === value);

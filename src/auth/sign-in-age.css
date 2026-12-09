@@ -1,0 +1,86 @@
+.minecraft-account.sign-in-age-dialog {
+  inline-size: min(30rem, calc(100% - 2rem));
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border-block-start: 2px solid var(--panel-accent);
+  box-shadow: 0 1rem 3rem rgb(0 0 0 / 45%);
+  font: 1rem/1.45 var(--font-body);
+}
+
+.sign-in-age-dialog h2 {
+  font: 700 clamp(1.3rem, 4vw, 1.6rem)/1.2 var(--font-heading);
+}
+
+.sign-in-age-dialog .sign-in-age-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.sign-in-age-links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2rem;
+  padding: 0.125rem 0.625rem;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-background-raised);
+  color: var(--panel-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sign-in-age-links a:hover {
+  border-color: var(--panel-accent);
+  color: var(--text-color);
+  text-decoration: underline;
+}
+
+.sign-in-age-dialog .sign-in-age-remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--panel-border);
+}
+
+.sign-in-age-dialog .sign-in-age-remember input {
+  flex: none;
+  min-block-size: auto;
+  margin: 0.25em 0 0;
+  padding: 0;
+  accent-color: var(--panel-accent);
+}
+
+.sign-in-age-actions {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  margin-block-start: 1rem;
+}
+
+.sign-in-age-dialog .minecraft-account-action {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sign-in-age-dialog .sign-in-age-confirm {
+  border-color: var(--panel-accent);
+  background: var(--panel-accent);
+  color: #14111d;
+}
+
+.sign-in-age-dialog .sign-in-age-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--panel-accent) 82%, white);
+}
+
+.sign-in-age-dialog :is(a, button, input):focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 28rem) {
+  .sign-in-age-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

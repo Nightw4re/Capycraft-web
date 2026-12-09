@@ -12,7 +12,7 @@ Capycraft Web can be released independently of WebCraft. Keep the production [in
 Merge these handlers into the existing site block and set its `root` to the absolute path to the release's `dist/`. Retain the site's existing TLS setup and static file handler. Merge equivalent matchers to avoid duplicate routes. Place the site handlers before any unconditional catch-all in a `route` block. Caddy's `reverse_proxy` handles the WebSocket upgrade on `/api/live`.
 
 ```caddyfile
-@capycraftApi path /api/account /api/donations /api/supporters /api/servers /api/players /api/achievements /api/quests /api/ponder /api/item-search /api/item-recipe-uses /api/live /item-catalog/*
+@capycraftApi path /api/account /api/donations /api/supporters /api/servers /api/players /api/achievements /api/quests /api/leaderboard /api/mod-licenses /api/ponder /api/item-search /api/item-recipe-uses /api/live /item-catalog/*
 handle @capycraftApi {
   reverse_proxy 127.0.0.1:8787
 }
@@ -20,6 +20,12 @@ handle @capycraftApi {
 @capycraftItemPages path_regexp capycraftItemPages ^/(server/[a-z0-9-]+/items/.+|sitemap(-items-.+)?\.xml|robots\.txt)$
 handle @capycraftItemPages {
   reverse_proxy 127.0.0.1:8787
+}
+
+@capycraftAbout path /about /about/*
+handle @capycraftAbout {
+  rewrite * /index.html
+  file_server
 }
 
 @capycraftPages path_regexp capycraftPages ^/((server/[a-z0-9-]+(/(items|players|achievements|quests))?|players|404)/?)?$
@@ -36,4 +42,5 @@ The example uses standard Caddy. If production uses the [optional recipe cache](
 2. Open DevTools and reload Home. In the Network panel, confirm `/api/live` upgrades with HTTP `101` and receives a `servers` message. Open Items for a published catalog and confirm the same socket receives a `catalog` message. Verify the Home page and Items at desktop and narrow mobile widths.
 3. Search for an item, open its recipe, reload its direct URL, and confirm the same recipe opens. Check that the direct response contains `og:title` and that `/sitemap.xml` returns XML. Open recipe uses and verify the catalog publication time. Check that the response has `X-Catalog-Published-At`. When the optional shared cache is enabled, repeat the same recipe-uses GET and check for a `Cache-Status` hit, `s-maxage=1800`, and the same publication timestamp.
 4. For each exposed Players tab, reload its direct URL and verify that the history view loads for an instance awaiting the WebCraft update. For such an instance, `GET /api/players?server=<alias>&online=1` returns `{"status":"disabled"}`. If account sign-in is configured, check its sign-in flow on the public origin.
-5. If a check fails, compare the loopback API response with the public response to distinguish a Node startup problem from a proxy or static root problem. If the release cannot pass the checks, restore the previous application release and Caddy configuration, start the previous Node service, and repeat the Home, catalog, and API checks. Keep production data in place during application rollback.
+5. In a signed-out browser, open and reload `/about/copyright` and `/about/contact` on the public origin. Confirm that Caddy serves the site shell and that the browser opens the requested [About page](site-ui.md#about-and-policies).
+6. If a check fails, compare the loopback API response with the public response to distinguish a Node startup problem from a proxy or static root problem. If the release cannot pass the checks, restore the previous application release and Caddy configuration, start the previous Node service, and repeat the Home, catalog, and API checks. Keep production data in place during application rollback.

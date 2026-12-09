@@ -1,17 +1,23 @@
 .home-highlight {
   display: grid;
-  grid-template-columns: clamp(12rem, 24%, 18rem) minmax(0, 1fr);
-  margin-block-end: 1rem;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.625rem;
+  padding: 0.75rem;
   border: 1px solid var(--panel-border);
   background: var(--panel-background);
   box-shadow: 0 0.5rem 1.5rem rgb(12 9 23 / 26%);
 }
 
+.home-highlight-header {
+  display: grid;
+  grid-template-columns: clamp(3rem, 20%, 5rem) minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
 .home-highlight-art {
   position: relative;
-  min-block-size: 7rem;
   overflow: hidden;
-  border-inline-end: 1px solid var(--panel-border);
+  border: 1px solid var(--panel-border);
   background: radial-gradient(
     ellipse at 55% 95%,
     color-mix(in srgb, var(--dye-color) 55%, #24232b),
@@ -29,9 +35,9 @@
 
 .home-highlight-art .home-highlight-winter-capybara {
   position: absolute;
-  inset-block-start: calc(50% - 18.6rem);
-  inset-inline-start: calc(50% - 7.25rem);
-  inline-size: 44rem;
+  inset-block-start: calc(50% - 10.57rem);
+  inset-inline-start: calc(50% - 4.12rem);
+  inline-size: 25rem;
   block-size: auto;
   max-inline-size: none;
 }
@@ -40,19 +46,6 @@
   position: absolute;
   inset: 0;
   overflow: clip;
-}
-
-.home-highlight-copy {
-  align-self: center;
-  padding: 1rem clamp(1rem, 3vw, 1.75rem);
-}
-
-.home-highlight-copy h1 {
-  margin: 0 0 0.375rem;
-  color: var(--panel-accent);
-  font-family: var(--font-heading);
-  font-size: 1.125rem;
-  line-height: 1.15;
 }
 
 .home-highlight-facts {
@@ -119,23 +112,24 @@
   }
 }
 
-.home-highlight-copy h2 {
+.home-highlight-facts h2 {
   margin: 0 0 0.375rem;
   font-family: var(--font-heading);
   font-size: clamp(1.45rem, 3vw, 1.9rem);
   line-height: 1.15;
 }
 
-.home-highlight-copy p {
+.home-highlight-facts p {
   margin: 0;
   color: var(--body-text-color);
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .home-highlight-controls {
   display: flex;
-  gap: 0.375rem;
-  margin-block-start: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.25rem;
 }
 
 .home-highlight-controls button {
@@ -202,16 +196,36 @@
   block-size: 1.25rem;
 }
 
-@media (max-width: 34.375rem) {
+@container home-main (min-width: 34rem) {
   .home-highlight {
-    grid-template-columns: minmax(0, 1fr);
+    contain: size;
   }
 
-  .home-highlight-art {
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--panel-border);
+  .home-highlight-facts h2 {
+    font-size: 1.15rem;
   }
 
+  .home-highlight-facts {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .home-highlight-facts > .home-highlight-slide {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .home-highlight-facts p {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  .home-highlight-facts p:focus-visible {
+    outline: 2px solid var(--panel-accent);
+    outline-offset: -2px;
+  }
+}
+
+@media (max-width: 34.375rem) {
   .home-highlight-facts > .home-highlight-slide[aria-hidden="true"] {
     display: none;
   }

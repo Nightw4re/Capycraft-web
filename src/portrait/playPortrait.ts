@@ -1,4 +1,4 @@
-import { createPortraitAnimation, createPortraitTransition, distinctPlayerNames, type PortraitArrival } from './portraitAnimation';
+import { createPortraitAnimation, createPortraitTransition, createShowcaseTurn, distinctPlayerNames, type PortraitArrival } from './portraitAnimation';
 import { portraitCast } from './portraitCast';
 import { createPortraitRenderer } from './renderPortrait';
 import { createWebGLPortraitRenderer } from './renderPortraitWebGL';
@@ -68,15 +68,13 @@ export async function playPortrait(
   signal: AbortSignal,
   onError: () => void,
   onActor: (name: string, fallback: boolean) => void,
-  rotateRoster = false,
+  { rotateRoster, showcase, still, outgoingCanvas }: {
+    rotateRoster: boolean; showcase: boolean; still: boolean; outgoingCanvas?: HTMLCanvasElement;
+  },
 ) {
   const loadSkin = (name: string) => loadPortraitSkin(name, signal);
-  const texture = document.createElement('canvas');
-  texture.width = texture.height = 64;
-  const textureContext = texture.getContext('2d');
-  if (!textureContext) throw new Error('Canvas is unavailable');
   const names = distinctPlayerNames(players);
-  const rolling = rotateRoster && names.length > 0;
+  const rolling = !showcase && rotateRoster && names.length > 0;
   const active = new Map<string, PortraitSkin>();
   const cache = new Map<string, PortraitSkin>();
   let fallback: PortraitSkin | undefined;
@@ -89,15 +87,18 @@ export async function playPortrait(
   }
 
   function missingSkin(): PortraitSkin {
-    textureContext!.clearRect(0, 0, 64, 64);
-    textureContext!.fillStyle = '#7f9b9e';
-    textureContext!.fillRect(0, 0, 32, 16);
-    textureContext!.fillStyle = '#455963';
-    textureContext!.fillRect(0, 16, 64, 16);
-    textureContext!.fillStyle = '#24323a';
-    textureContext!.fillRect(10, 11, 1, 1);
-    textureContext!.fillRect(13, 11, 1, 1);
-    return { pixels: textureContext!.getImageData(0, 0, 64, 64).data, model: 'legacy' };
+    const texture = document.createElement('canvas');
+    texture.width = texture.height = 64;
+    const context = texture.getContext('2d');
+    if (!context) throw new Error('Canvas is unavailable');
+    context.fillStyle = '#7f9b9e';
+    context.fillRect(0, 0, 32, 16);
+    context.fillStyle = '#455963';
+    context.fillRect(0, 16, 64, 16);
+    context.fillStyle = '#24323a';
+    context.fillRect(10, 11, 1, 1);
+    context.fillRect(13, 11, 1, 1);
+    return { pixels: context.getImageData(0, 0, 64, 64).data, model: 'legacy' };
   }
 
   async function prefetch(name: string) {
@@ -133,18 +134,24 @@ export async function playPortrait(
     if (signal.aborted) return;
     loadScene();
   } else {
-    const attempts = await Promise.allSettled(names.map(async name => [name, await loadSkin(name)] as const));
+    const attempts = await Promise.allSettled(names.map(async name => [name, await loadPortraitSkin(name, signal, showcase)] as const));
     if (signal.aborted) return;
-    for (const result of attempts) if (result.status === 'fulfilled') active.set(...result.value);
+    for (const [index, result] of attempts.entries()) {
+      if (result.status === 'fulfilled') active.set(...result.value);
+      else if (showcase) active.set(names[index], fallback ??= missingSkin());
+    }
     const useBundledCast = active.size === 0;
+    if (showcase && useBundledCast) throw new Error('Showcase skins are unavailable');
     if (useBundledCast) {
       for (const { name } of portraitCast) active.set(name, await loadSkin(name));
     }
     if (signal.aborted) return;
-    loadTimeline(createPortraitAnimation([...active.keys()], arrival ?? (useBundledCast ? 'same' : 'next')));
+    const loadedNames = [...active.keys()];
+    loadTimeline(showcase ? loadedNames.flatMap(createShowcaseTurn)
+      : createPortraitAnimation(loadedNames, arrival ?? (useBundledCast ? 'same' : 'next')));
   }
 
-  const seatedFrame = timeline![0].frame;
+  const firstFrame = timeline![0].frame;
   const options = new URLSearchParams(window.location.search);
   const measure = options.has('portraitPerf');
   let samples: number[] = [];
@@ -180,7 +187,7 @@ export async function playPortrait(
   }
 
   let announced: string | undefined;
-  const draw = (frame: typeof seatedFrame) => {
+  const draw = (frame: PortraitFrame) => {
     let started = measure ? performance.now() : 0;
     if (webGL) {
       try {
@@ -213,7 +220,7 @@ export async function playPortrait(
     }
   };
 
-  draw(seatedFrame);
+  draw(firstFrame);
   const canObserve = typeof IntersectionObserver !== 'undefined';
   let visible = !canObserve;
   let focused = true;
@@ -222,7 +229,23 @@ export async function playPortrait(
   let pausedAt = 0;
   let timeout: number | undefined;
   let animationFrame: number | undefined;
-  let painted = seatedFrame;
+  let painted = firstFrame;
+  const outgoingContext = !still ? outgoingCanvas?.getContext('2d') : undefined;
+  let fades: Animation[] = [];
+
+  function crossfade() {
+    if (!outgoingCanvas || !outgoingContext || !canvas.parentElement) return;
+    for (const fade of fades) fade.cancel();
+    // Copy the WebGL frame immediately after drawing, before its back buffer is cleared.
+    if (webGL) draw(painted);
+    outgoingContext.clearRect(0, 0, outgoingCanvas.width, outgoingCanvas.height);
+    outgoingContext.drawImage(webGL ? webGLCanvas : canvas, 0, 0);
+    const timing = { duration: 420, easing: 'ease-in-out' };
+    fades = [
+      outgoingCanvas.animate([{ opacity: 1 }, { opacity: 0 }], timing),
+      canvas.parentElement.animate([{ opacity: 0 }, { opacity: 1 }], timing),
+    ];
+  }
 
   function cancelDraw() {
     window.clearTimeout(timeout);
@@ -241,6 +264,7 @@ export async function playPortrait(
       const elapsed = (now - startedAt) % cycleDuration;
       const entry = timeline.find(({ end }) => end > elapsed)!;
       if (entry.frame !== painted) {
+        if (showcase && painted.actors[0]?.player !== entry.frame.actors[0]?.player) crossfade();
         draw(entry.frame);
         painted = entry.frame;
       }
@@ -258,7 +282,7 @@ export async function playPortrait(
   }
 
   function syncVisibility() {
-    const shouldRun = visible && focused && !document.hidden;
+    const shouldRun = !still && visible && focused && !document.hidden;
     if (signal.aborted || running === shouldRun) return;
     const now = performance.now();
     running = shouldRun;
@@ -278,6 +302,7 @@ export async function playPortrait(
 
   signal.addEventListener('abort', () => {
     cancelDraw();
+    for (const fade of fades) fade.cancel();
     observer?.disconnect();
   }, { once: true });
 

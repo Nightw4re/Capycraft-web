@@ -14,6 +14,7 @@ import { useProgressLocation } from './useProgressLocation';
 import './quests.css';
 
 const detailLabels = {
+  lv: { prerequisites: 'Priekšnosacījumi', hidden: 'Slēptie priekšnosacījumi', tasks: 'Obligātie uzdevumi', rewards: 'Balvas', item: 'Priekšmetu neizdevās identificēt' },
   en: { prerequisites: 'Prerequisites', hidden: 'Hidden prerequisites', tasks: 'Required tasks', rewards: 'Rewards', item: 'Item could not be identified' },
   cs: { prerequisites: 'Podmínky', hidden: 'Skryté podmínky', tasks: 'Požadované úkoly', rewards: 'Odměny', item: 'Předmět se nepodařilo určit' },
   de: { prerequisites: 'Voraussetzungen', hidden: 'Verborgene Voraussetzungen', tasks: 'Erforderliche Aufgaben', rewards: 'Belohnungen', item: 'Gegenstand nicht identifiziert' },
@@ -134,9 +135,9 @@ function QuestDialog({ quest, server, completed, completedAt, byId, onClose, onP
   onPrerequisite: (id: string) => void;
   itemNavigation: QuestItemNavigation; legacyItems: boolean;
 }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage } = usePreferences();
   const labels = text.quest;
-  const labelsForDetails = detailLabels[language];
+  const labelsForDetails = detailLabels[displayLanguage];
   const dialog = useRef<HTMLDialogElement>(null);
   const restoreFocus = useRef<HTMLElement>(null);
   const tooltipId = useId();
@@ -147,10 +148,10 @@ function QuestDialog({ quest, server, completed, completedAt, byId, onClose, onP
   }) ?? [];
   const previews = useProgressItems(server, [quest, ...(quest.tasks ?? []), ...(quest.rewards ?? []), ...prerequisites]);
   const icons = previews?.icons;
-  const number = new Intl.NumberFormat(language);
+  const number = new Intl.NumberFormat(displayLanguage);
   const hiddenPrerequisites = quest.hiddenDependencyCount ?? 0;
   const prerequisiteCount = prerequisites.length + hiddenPrerequisites;
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const date = new Intl.DateTimeFormat(displayLanguage, { dateStyle: 'medium' });
   function hideTooltip(anchor?: HTMLElement) {
     setHovered(current => !anchor || current?.target.anchor === anchor ? undefined : current);
   }

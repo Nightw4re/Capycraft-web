@@ -12,14 +12,17 @@ export type AccountAuth = {
   manageAccount?: { label: string; open: () => void };
   busy: boolean;
   error: 'signInFailed' | 'signOutFailed' | null;
-  signIn: () => Promise<boolean>;
+  hideAgeDialog?: boolean;
+  requestSignIn: () => void;
+  signInWithAgeDeclaration?: () => void;
+  resetAgePreference?: () => void;
   signOut: () => Promise<boolean>;
 };
 
 const unavailable = async () => false;
 export const accountAuthContext = createContext<AccountAuth>({
   status: 'unconfigured', signedIn: false, busy: false, error: null,
-  signIn: unavailable, signOut: unavailable,
+  requestSignIn: () => {}, signOut: unavailable,
 });
 
 export const useAccountAuth = () => useContext(accountAuthContext);

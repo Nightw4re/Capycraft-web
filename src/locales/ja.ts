@@ -49,6 +49,7 @@ export default {
   supportDonate: "PayPal で寄付",
   supportDonateRevolut: "Revolut で寄付",
   supportSoon: "寄付の受付はまもなく始まります。",
+  supportUnavailable: "現在、寄付に関する情報をご利用いただけません。",
   supportClaim: "ロールを受け取るには、PayPal のメモに Discord のユーザー名を書いてください。ここで Discord でサインインすると、サイトでもゆずバッジが表示されます。",
   supportClaimNamed: (name: string) => `ロールを受け取るには、PayPal のメモに Discord のユーザー名 ${name} を書いてください。`,
   yuzuClub: "Yuzu Club",

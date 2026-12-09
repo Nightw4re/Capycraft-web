@@ -18,7 +18,7 @@ export function PlayerProfile({ server, name, tab, tabs, progressUrl, itemHref, 
   progressUrl: string;
   questItems: QuestItemNavigation;
 }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const { servers } = useServerDirectory();
   const instance = servers.find(entry => entry.alias === server);
   const { state, history, players, previous } = usePlayerRoster(server);

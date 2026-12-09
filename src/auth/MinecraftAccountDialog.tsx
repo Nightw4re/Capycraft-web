@@ -4,6 +4,7 @@ import { usePreferences } from '../PreferencesProvider';
 import { ServerPicker } from '../scene/ServerPicker';
 import { useServerDirectory } from '../ServerDirectoryProvider';
 import { accountPath, linkCodePattern, type Account, type MinecraftLink } from './account.mts';
+import { PlayerPrivacySettings } from './PlayerPrivacySettings';
 import '../items/items.css';
 import './minecraft-account.css';
 
@@ -156,7 +157,10 @@ export function MinecraftAccountDialog({ close, getToken }: { close: () => void;
       }}>{text.retry}</button>}
       {account?.links.length ? (
         <ul>
-          {account.links.map(link => <li key={link.server}><strong>{link.name}</strong> · {link.server}</li>)}
+          {account.links.map(link => <li key={link.server}>
+            <strong>{link.name}</strong> · {link.server}
+            <PlayerPrivacySettings link={link} getToken={getToken} />
+          </li>)}
         </ul>
       ) : null}
       {account && !account.servers.length && (
