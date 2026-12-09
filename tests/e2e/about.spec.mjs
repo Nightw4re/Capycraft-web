@@ -72,7 +72,7 @@ test('Home community information lives on About and the Terms link to Copyright 
   const accountNotice = 'You need an official Minecraft account to play on our servers.';
   await page.route('**/api/**', route => route.fulfill({ status: 503 }));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Yuzu Club' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Yuzu Club', exact: true })).toBeVisible();
   await expect(page.getByText(accountNotice, { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Join us on Discord' })).toHaveCount(0);
 
