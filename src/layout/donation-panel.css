@@ -41,6 +41,19 @@
   font-size: 0.95rem;
 }
 
+/* Stacks the donate links at a shared width, right-aligned like the single button was. */
+.donation-buttons {
+  display: grid;
+  justify-content: end;
+  gap: 0.5rem;
+}
+
+.info-panel .donation-buttons .donation-button {
+  inline-size: auto;
+  margin-inline-start: 0;
+  justify-content: center;
+}
+
 .info-panel .donation-button {
   box-sizing: border-box;
   display: flex;

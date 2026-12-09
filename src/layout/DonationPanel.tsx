@@ -5,6 +5,9 @@ import { InfoPanel } from './InfoPanel';
 import { useSupporters, YuzuIcon } from './YuzuBadge';
 import './donation-panel.css';
 
+/** Fitz's Revolut.me page, offered beside the PayPal link from /api/donations. */
+export const revolutDonateUrl = 'https://revolut.me/nugwa628';
+
 export type DonationSummary = {
   month: string;
   monthlyCost: number;
@@ -70,7 +73,10 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
         ? text.supportClaimNamed('\u0000').split('\u0000').flatMap((part, i) => i ? [<strong key={i}>{discordName}</strong>, part] : [part])
         : text.supportClaim}</p>}
       {summary.donateUrl
-        ? <a className="donation-button" href={summary.donateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonate}</a>
+        ? <div className="donation-buttons">
+          <a className="donation-button" href={summary.donateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonate}</a>
+          <a className="donation-button" href={revolutDonateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonateRevolut}</a>
+        </div>
         : <p className="donation-progress-note">{text.supportSoon}</p>}
       {thanks.length > 0 && <div className="donation-thanks">
         <h3><YuzuIcon />{text.thanksTitle}</h3>

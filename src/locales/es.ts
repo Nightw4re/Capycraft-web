@@ -47,6 +47,7 @@ export default {
   supportNoPerks: "Donar no da ninguna ventaja en el juego; todos juegan igual. ¡Gracias por ayudar a mantener el servidor en marcha!",
   supportRole: "Quien aporte recibe el rol Yuzu Club en nuestro Discord como agradecimiento.",
   supportDonate: "Donar con PayPal",
+  supportDonateRevolut: "Donar con Revolut",
   supportSoon: "Las donaciones se abrirán pronto.",
   supportClaim: "Para recibir el rol, escribe tu nombre de usuario de Discord en la nota de PayPal. Inicia sesión aquí con Discord para ver también tu insignia yuzu en la web.",
   supportClaimNamed: (name: string) => `Para recibir el rol, escribe tu nombre de usuario de Discord ${name} en la nota de PayPal.`,

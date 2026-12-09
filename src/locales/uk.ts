@@ -47,6 +47,7 @@ export default {
   supportNoPerks: "Донат не дає жодних переваг у грі, усі грають однаково. Дякуємо, що допомагаєш підтримувати сервер!",
   supportRole: "Кожен, хто долучиться, отримає роль Yuzu Club у нашому Discord як подяку.",
   supportDonate: "Підтримати через PayPal",
+  supportDonateRevolut: "Підтримати через Revolut",
   supportSoon: "Донати скоро відкриються.",
   supportClaim: "Щоб отримати роль, вкажи своє ім’я користувача в Discord у примітці PayPal. Увійди тут через Discord, щоб бачити свій значок юдзу й на сайті.",
   supportClaimNamed: (name: string) => `Щоб отримати роль, вкажи своє ім’я користувача в Discord ${name} у примітці PayPal.`,
