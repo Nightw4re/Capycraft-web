@@ -216,8 +216,8 @@ export function App({ animate = true }: { animate?: boolean }) {
         <div className="home-main">
           <ServerOverview activeServer={activeServer} compact />
           <div className="home-feature-row">
-            <HomeHighlight />
             <YuzuClubPanel activeServer={activeServer} />
+            <HomeHighlight />
           </div>
           <DonationPanel />
         </div>

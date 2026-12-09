@@ -155,9 +155,10 @@ test('Home keeps support visible during an outage and places it below the facts 
   const supportBox = await support.boundingBox();
   expect(factsBox.y).toBe(dashboardBox.y);
   expect(factsBox.height).toBe(dashboardBox.height);
+  expect(dashboardBox.x + dashboardBox.width).toBeLessThan(factsBox.x);
   expect(supportBox.y).toBeGreaterThan(factsBox.y + factsBox.height);
-  expect(supportBox.x).toBe(factsBox.x);
-  expect(supportBox.x + supportBox.width).toBeCloseTo(dashboardBox.x + dashboardBox.width, 0);
+  expect(supportBox.x).toBe(dashboardBox.x);
+  expect(supportBox.x + supportBox.width).toBeCloseTo(factsBox.x + factsBox.width, 0);
 
   const body = facts.locator('.home-highlight-slide[aria-hidden="false"] p');
   const heading = facts.getByRole('heading', { name: 'Capybara facts' });
@@ -178,7 +179,7 @@ test('Home keeps support visible during an outage and places it below the facts 
   await expect(heading).toBeInViewport();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  expect((await dashboard.boundingBox()).y).toBeGreaterThan((await facts.boundingBox()).y);
+  expect((await facts.boundingBox()).y).toBeGreaterThan((await dashboard.boundingBox()).y);
 
   await page.route('**/api/supporters', route =>
     route.fulfill({ json: { thanks: ['FixtureDonor'], players: { universum: ['fixturebuilder'] } } }));

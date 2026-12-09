@@ -47,7 +47,7 @@
 
 @container home-main (min-width: 34rem) {
   .home-feature-row {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
 
