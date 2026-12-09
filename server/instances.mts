@@ -14,6 +14,8 @@ export type Instance = {
   catalog?: string;
   /** Server List Ping source for a server without WebCraft. */
   ping?: { host: string; port: number; name: string; address: string; icon?: string };
+  /** Progress snapshot written by scripts/export-ftb-progress.py; enables leaderboards without WebCraft. */
+  progressSnapshot?: string;
   webcraft?: {
     origin: string;
     /** Environment variable holding this instance's WEBCRAFT_TOKEN (one token per instance) */
@@ -91,7 +93,7 @@ export function itemCatalogDirectories(instances: ReadonlyMap<string, Instance>,
 
 function parsePingInstance(folder: string, value: object, directory: string): Instance {
   const config = value as Record<string, unknown>;
-  const allowed = ['alias', 'source', 'ping', 'name', 'joinAddress', 'icon', 'tabs', 'order'];
+  const allowed = ['alias', 'source', 'ping', 'name', 'joinAddress', 'icon', 'tabs', 'order', 'progressSnapshot'];
   const unsupported = Object.keys(config).find(key => !allowed.includes(key));
   if (unsupported) throw new Error(`${unsupported} is not available with the ping source.`);
   const alias = config.alias ?? folder;
@@ -107,9 +109,13 @@ function parsePingInstance(folder: string, value: object, directory: string): In
     throw new Error('Set name and joinAddress to the public server name and Minecraft address.');
   }
   if (!Array.isArray(tabs) || tabs.length) throw new Error('A ping source has no tabs.');
-  const { order } = config;
+  const { order, progressSnapshot } = config;
   if (order !== undefined && (typeof order !== 'number' || !Number.isSafeInteger(order) || order < 0)) {
     throw new Error('order must be a non-negative integer.');
+  }
+  if (progressSnapshot !== undefined && (typeof progressSnapshot !== 'string' || !isAbsolute(progressSnapshot)
+    || !progressSnapshot.endsWith('.json'))) {
+    throw new Error('progressSnapshot must be the absolute path of a .json progress snapshot.');
   }
   let icon: string | undefined;
   if (iconFile !== undefined) {
@@ -123,7 +129,7 @@ function parsePingInstance(folder: string, value: object, directory: string): In
     }
   }
   return { alias, name: name.trim(), ...(order !== undefined && { order }), tabs: [], catalog: join(directory, 'catalog'),
-    ping: { host, port, name: name.trim(), address, icon } };
+    ping: { host, port, name: name.trim(), address, icon }, ...(progressSnapshot !== undefined && { progressSnapshot }) };
 }
 
 function parseInstance(folder: string, value: unknown, directory: string): Instance {

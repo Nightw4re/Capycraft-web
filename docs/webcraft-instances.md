@@ -43,7 +43,29 @@ Use the ping source for a server that cannot run WebCraft. Capycraft reads the s
 
 The API pings on startup and about once a minute, with a five-second limit for the whole exchange. It reads the MOTD, player count and limit, and server icon. The player name sample is discarded. A successful ping marks the server online. Any failed ping marks it offline and keeps the last known information as described below. The icon comes from the game server's `server-icon.png`. To show one when the ping has no usable icon, put a PNG beside `server.json` and add its file name, such as `"icon": "icon.png"`. Both sources use the 96,000-character limit.
 
-The server appears in the overview and header picker, including before its first response. An optional `order` sorts it among the other instances. Its card omits the uptime, world playtime, and performance statistics. It has no section tabs or home leaderboard entry, and direct links to its sections show the 404 page. `tabs` must be empty or omitted, and the parser rejects WebCraft settings for this source. See the [ping client](../server/serverPing.mts) for the protocol and size limits. Add a ping definition after activating a release that supports it, and move its directory out of `data/instances/` before rolling back to an earlier release. Earlier releases require `webcraftUrl` and stop at startup.
+The server appears in the overview and header picker, including before its first response. An optional `order` sorts it among the other instances. Its card omits the uptime, world playtime, and performance statistics. It has no section tabs or home leaderboard entries unless it has a [progress snapshot](#leaderboards-without-webcraft), and direct links to its sections show the 404 page. `tabs` must be empty or omitted, and the parser rejects WebCraft settings for this source. See the [ping client](../server/serverPing.mts) for the protocol and size limits. Add a ping definition after activating a release that supports it, and move its directory out of `data/instances/` before rolling back to an earlier release. Earlier releases require `webcraftUrl` and stop at startup.
+
+### Leaderboards without WebCraft
+
+A ping source can still show the home Advancements and Quests leaderboards. [scripts/export-ftb-progress.py](../scripts/export-ftb-progress.py) reads the game server's save files and writes a progress snapshot. Set `progressSnapshot` to the snapshot's absolute path in `server.json`:
+
+```json
+"progressSnapshot": "/var/lib/capycraft-progress/evo2.json"
+```
+
+The exporter counts what WebCraft counts:
+
+- **Advancements:** completed advancements that have a display, are not hidden and are not `recipes/`. Definitions come from the NeoForge server jar named in `run.sh`, the mods, the datapacks and KubeJS data.
+- **Quests:** completed FTB Quests quests in chapters that are not always invisible, read from the player's FTB Teams party or their own team.
+
+Run the exporter as a user that can read the server directory, for example root from a systemd timer every five minutes. Pass `--group capycraft-web` so the API's user can read only the snapshot, not the game files. If a save file is caught mid-write, the run fails and the previous snapshot stays in place.
+
+```sh
+export-ftb-progress.py --server-dir /var/lib/pterodactyl/volumes/<uuid> \
+  --output /var/lib/capycraft-progress/evo2.json --cache-dir /var/cache/capycraft-progress/evo2 --group capycraft-web
+```
+
+The API rereads the snapshot when the file changes and serves the same leaderboard API and privacy settings as WebCraft servers. Leaderboard names are not links, because the server has no player pages. An unreadable or invalid snapshot makes the leaderboard API answer `503 leaderboard_unavailable`.
 
 ## Server directory
 

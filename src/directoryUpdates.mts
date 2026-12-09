@@ -1,3 +1,4 @@
+import { leaderboardCategories } from './leaderboard.mts';
 import { isServerAlias, isServerPage } from './minecraftServers.mjs';
 import { applyObjectPatch, isRecord, type ObjectPatch } from './objectPatch.mts';
 import type { ServerPerformance, ServerSummary } from './serverDirectoryTypes';
@@ -43,6 +44,10 @@ function isSummary(value: unknown): value is ServerSummary {
     if (strings.has(key)) return typeof field === 'string';
     if (numbers.has(key)) return typeof field === 'number' && Number.isSafeInteger(field) && field >= 0;
     if (key === 'source') return field === 'ping';
+    if (key === 'leaderboards') {
+      return Array.isArray(field) && new Set(field).size === field.length
+        && field.every(category => (leaderboardCategories as readonly unknown[]).includes(category));
+    }
     if (key === 'access') return typeof field === 'string' && access.has(field);
     if (key === 'performance') {
       const performance = readServerPerformance(field);

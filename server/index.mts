@@ -8,6 +8,7 @@ import { leaderboardPath } from '../src/leaderboard.mts';
 import { clerkConfiguration, createAccountApi } from './accounts.mts';
 import { createModLicenses } from './modLicenses.mts';
 import { createLeaderboard } from './leaderboard.mts';
+import { createProgressSnapshots } from './progressSnapshot.mts';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { createServerItemSearch, itemSearchPath } from './itemSearch.mts';
@@ -236,8 +237,16 @@ const serveAchievements = createAchievements(instances, roster.getNames, progres
   (server, name) => !privacy.hasHidden(server, name, 'achievements'));
 const serveQuests = createQuests(instances, roster.resolvePlayer, progressCache,
   (server, name) => !privacy.hasHidden(server, name, 'quests'));
-const serveLeaderboard = createLeaderboard(instances, roster.getNames,
-  { achievements: serveAchievements.getProgress, quests: serveQuests.getProgress },
+// Servers without WebCraft can serve leaderboards from an exported progress snapshot instead.
+const progressSnapshots = createProgressSnapshots(instances);
+const serveLeaderboard = createLeaderboard(instances,
+  server => progressSnapshots.has(server) ? progressSnapshots.getNames(server) : roster.getNames(server),
+  {
+    achievements: (server, player) => progressSnapshots.has(server)
+      ? progressSnapshots.progress('achievements')(server, player) : serveAchievements.getProgress(server, player),
+    quests: (server, player) => progressSnapshots.has(server)
+      ? progressSnapshots.progress('quests')(server, player) : serveQuests.getProgress(server, player),
+  },
   (server, name) => privacy.hasHidden(server, name));
 const modLicenses = createModLicenses(database, instances);
 const serveItemPage = createItemPages(catalogs.keys(), (server, path) => readCatalogResource(catalogs.get(server)!, path),

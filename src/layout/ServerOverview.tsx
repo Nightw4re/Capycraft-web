@@ -34,6 +34,7 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
   const defaultExpanded = eligible.find(server => server.status === 'ready' && server.alias === activeServer)
     ?? eligible.find(server => server.status === 'ready') ?? eligible[0];
   const detailsByAlias = new Map(entries.map(server => [server.alias, server.tabs]));
+  const leaderboardsByAlias = new Map(entries.map(server => [server.alias, server.leaderboards ?? []]));
   const emptyMessage = directory.unavailable ? text.serverOverviewUnavailable
     : servers || directory.loaded ? text.serverOverviewEmpty : text.serverOverviewLoading;
   const cards = servers ?? directory.servers.map((server): MinecraftServer => ({
@@ -93,7 +94,7 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
                     </header>
                     {showPlayers ? <PlayerRoster server={alias} compact /> : <CompactPlayerRoster server={alias} />}
                   </div>
-                  <HomeLeaderboards server={alias} tabs={tabs} />
+                  <HomeLeaderboards server={alias} tabs={tabs} leaderboards={leaderboardsByAlias.get(alias)} />
                 </div>
               </div>,
             } : undefined;

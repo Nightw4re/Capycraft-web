@@ -227,7 +227,7 @@ export function createServerDirectory(
     const visibleInstances = Array.from(instances.values())
       .filter(instance => instance.webcraft || instance.ping || instance.inbox || hasLegacyServer())
       .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER));
-    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft, ping }): Promise<ServerSummary> => {
+    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft, ping, progressSnapshot }): Promise<ServerSummary> => {
       const tabs = configuredTabs.filter(tab => tab !== 'ponder');
       const snapshot = snapshots.get(alias)!;
       if ((webcraft || inbox) && !snapshot.information) {
@@ -255,6 +255,7 @@ export function createServerDirectory(
         alias, tabs, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt, ...information,
         // Configured fields are available before the first ping and replace older cached values.
         ...(ping && { source: 'ping', name: ping.name, address: ping.address, logo: information.logo ?? ping.icon }),
+        ...(progressSnapshot && { leaderboards: ['achievements', 'quests'] as const }),
         ...(snapshot.fresh ? { playersOnline, uptimeSeconds, performance } : { lastKnownPlayersOnline: playersOnline }),
       };
     }));

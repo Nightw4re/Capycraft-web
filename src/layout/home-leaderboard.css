@@ -33,7 +33,8 @@
   color: var(--muted-text-color);
 }
 
-.home-leaderboard-scores a {
+.home-leaderboard-scores a,
+.home-leaderboard-entry {
   display: flex;
   align-items: center;
   gap: 0.25rem;

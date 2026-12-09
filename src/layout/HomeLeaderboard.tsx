@@ -13,7 +13,9 @@ import './home-leaderboard.css';
 
 const rankIcons = [diamond, goldIngot, ironIngot];
 
-function LeaderboardScores({ server, category, available }: { server: string; category: LeaderboardCategory; available: boolean }) {
+function LeaderboardScores({ server, category, available, linked }: {
+  server: string; category: LeaderboardCategory; available: boolean; linked: boolean;
+}) {
   const { text, displayLanguage } = usePreferences();
   const headingId = useId();
   const [scores, setScores] = useState<LeaderboardScore[]>([]);
@@ -42,11 +44,15 @@ function LeaderboardScores({ server, category, available }: { server: string; ca
           <span className="home-leaderboard-place">{format.format(index + 1)}.</span>
           <img className="home-leaderboard-rank" src={icon} width={20} height={20} alt="" />
           {score ? <>
-            <a href={playerProfilePath(server, score.player, category)} onClick={followPageLink} title={score.player}>
+            {linked ? <a href={playerProfilePath(server, score.player, category)} onClick={followPageLink} title={score.player}>
               <PlayerHead name={score.player} />
               <span className="home-leaderboard-player">{score.player}</span>
               <PlayerYuzuBadge server={server} name={score.player} />
-            </a>
+            </a> : <span className="home-leaderboard-entry" title={score.player}>
+              <PlayerHead name={score.player} />
+              <span className="home-leaderboard-player">{score.player}</span>
+              <PlayerYuzuBadge server={server} name={score.player} />
+            </span>}
             <span className="home-leaderboard-score">{format.format(score.completed)}</span>
           </> : <span className="home-leaderboard-vacant">
             <span aria-hidden="true">—</span>
@@ -58,13 +64,17 @@ function LeaderboardScores({ server, category, available }: { server: string; ca
   </section>;
 }
 
-export function HomeLeaderboards({ server, tabs }: { server: string; tabs: readonly string[] }) {
+/** `tabs` are the server's pages (leaderboard names link to them); `leaderboards` are boards served without a page. */
+export function HomeLeaderboards({ server, tabs, leaderboards = [] }: {
+  server: string; tabs: readonly string[]; leaderboards?: readonly string[];
+}) {
   const { text } = usePreferences();
   return <div className="home-leaderboards" role="region" aria-label={text.leaderboard}>
     {leaderboardCategories.map(category => {
-      const available = tabs.includes(category);
+      const linked = tabs.includes(category);
+      const available = linked || leaderboards.includes(category);
       return <LeaderboardScores key={`${server}/${category}/${available}`} server={server} category={category}
-        available={available} />;
+        available={available} linked={linked} />;
     })}
   </div>;
 }

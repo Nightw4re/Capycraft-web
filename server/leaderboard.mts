@@ -77,7 +77,8 @@ export function createLeaderboard(
     const category = params.get('category');
     if (!server || (category !== 'achievements' && category !== 'quests')) return fail(400, 'invalid_request');
     const instance = instances.get(server);
-    if (!instance?.webcraft?.[category] || !instance.tabs.includes(category)) return fail(404, `${category}_disabled`);
+    const enabled = instance?.progressSnapshot || (instance?.webcraft?.[category] && instance.tabs.includes(category));
+    if (!enabled) return fail(404, `${category}_disabled`);
     const result = await getBoard(server, category);
     if ('error' in result) return fail(result.status, result.error);
     const scores = [];

@@ -1,3 +1,4 @@
+import type { LeaderboardCategory } from './leaderboard.mts';
 import type { ServerPage } from './minecraftServers.mjs';
 
 export type ServerStatus = 'waiting' | 'starting' | 'ready' | 'stopping' | 'offline' | 'unavailable';
@@ -25,6 +26,8 @@ export type ServerSummary = ServerInformation & {
   status: ServerStatus;
   /** Set when the server only has Server List Ping data and therefore no WebCraft sections or statistics. */
   source?: 'ping';
+  /** Leaderboards served without a matching page, e.g. from a ping server's progress snapshot. */
+  leaderboards?: readonly LeaderboardCategory[];
   access?: 'pending' | 'catalog' | 'players' | 'achievements' | 'quests' | 'ponder';
   lastSeenAt?: number;
   lastKnownPlayersOnline?: number;
