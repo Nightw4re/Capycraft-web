@@ -17,6 +17,8 @@ export type MinecraftServer = {
   motd?: string;
   address?: string;
   players?: { current?: number; lastKnown?: number; max?: number };
+  /** Omits the uptime statistic for a source that never reports it. */
+  uptimeUnavailable?: boolean;
   uptimeMinutes?: number;
   totalUptimeMinutes?: number;
   worldGameTimeTicks?: number;
@@ -120,7 +122,7 @@ export function ServerCard({ server, titleHref, active, children, details, compa
           <dd>{displayedPlayers === undefined ? unavailableStat : formatNumber.format(displayedPlayers)}
             {players?.max !== undefined && ` / ${formatNumber.format(players.max)}`}</dd>
         </div>
-        {!compact && <div>
+        {!compact && !server.uptimeUnavailable && <div>
           <dt>{totalUptimeMinutes === undefined ? text.serverUptime : text.serverTotalUptime}</dt>
           <dd>{displayedUptime === undefined ? unavailableStat : formatDuration(displayedUptime, language)}</dd>
         </div>}

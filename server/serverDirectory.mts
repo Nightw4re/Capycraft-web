@@ -6,6 +6,7 @@ import { serverDirectoryPath } from '../src/liveUpdates.mts';
 import { readServerPerformance } from '../src/directoryUpdates.mts';
 import type { ServerInformation, ServerStatus, ServerSummary } from '../src/serverDirectoryTypes.ts';
 import { webcraftToken, type Instance } from './instances.mts';
+import { pingServer } from './serverPing.mts';
 import { subscribeWebcraftDirectory, type DirectoryFeed } from './webcraftDirectorySocket.mts';
 import type { FeedResult } from './webcraftSocket.mts';
 
@@ -111,7 +112,16 @@ export function createServerDirectory(
   }
 
   async function poll(instance: Instance) {
-    const { alias, webcraft } = instance;
+    const { alias, webcraft, ping } = instance;
+    if (ping) {
+      const result = await pingServer(ping, timeout).catch(() => undefined);
+      const reachable = result !== undefined;
+      applyResults(alias, { reachable, data: result && { status: 'ready' } }, { reachable, data: result && {
+        serverName: ping.name, joinAddress: ping.address, serverIcon: result.favicon, motd: result.motd,
+        playersOnline: result.playersOnline, maxPlayers: result.maxPlayers,
+      } }, true);
+      return;
+    }
     if (!webcraft) return;
     const { origin } = webcraft;
     const token = webcraftToken(webcraft.tokenEnv);
@@ -160,14 +170,15 @@ export function createServerDirectory(
       current.startedAt = undefined;
     }
     current.status = status ?? (statusResult.reachable || infoResult.reachable ? 'unavailable'
-      : current.lastSeenAt === undefined ? 'waiting' : 'offline');
+      : current.lastSeenAt === undefined && !instances.get(alias)?.ping ? 'waiting' : 'offline');
   }
 
   function start(onChange: () => void) {
     const polling: Instance[] = [];
     const stopSubscriptions: (() => void)[] = [];
     for (const instance of instances.values()) {
-      const { alias, webcraft } = instance;
+      const { alias, webcraft, ping } = instance;
+      if (ping) polling.push(instance);
       if (!webcraft) continue;
       if (webcraft.directoryTransport !== 'websocket') {
         polling.push(instance);
@@ -214,9 +225,9 @@ export function createServerDirectory(
   async function snapshot() {
     // The legacy alias also reserves an import destination on a fresh installation.
     const visibleInstances = Array.from(instances.values())
-      .filter(instance => instance.webcraft || instance.inbox || hasLegacyServer())
+      .filter(instance => instance.webcraft || instance.ping || instance.inbox || hasLegacyServer())
       .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER));
-    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft }): Promise<ServerSummary> => {
+    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft, ping }): Promise<ServerSummary> => {
       const tabs = configuredTabs.filter(tab => tab !== 'ponder');
       const snapshot = snapshots.get(alias)!;
       if ((webcraft || inbox) && !snapshot.information) {
@@ -242,6 +253,8 @@ export function createServerDirectory(
       const { playersOnline, uptimeSeconds, performance, ...information } = snapshot.information ?? {};
       return {
         alias, tabs, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt, ...information,
+        // Configured fields are available before the first ping and replace older cached values.
+        ...(ping && { source: 'ping', name: ping.name, address: ping.address, logo: information.logo ?? ping.icon }),
         ...(snapshot.fresh ? { playersOnline, uptimeSeconds, performance } : { lastKnownPlayersOnline: playersOnline }),
       };
     }));
