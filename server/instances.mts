@@ -13,8 +13,10 @@ export type Instance = {
   catalog?: string;
   webcraft?: {
     origin: string;
+    /** Environment variable holding this instance's WEBCRAFT_TOKEN (one token per instance) */
     tokenEnv?: string;
-    accountLinkTokenEnv?: string;
+    /** Redeem account-link codes on this instance with its tokenEnv token */
+    accountLinks?: boolean;
     info: Exposure;
     status: Exposure;
     directoryTransport: 'http' | 'websocket';
@@ -118,11 +120,15 @@ function parseInstance(folder: string, value: unknown, directory: string): Insta
   if (tokenEnv !== undefined && (typeof tokenEnv !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(tokenEnv))) {
     throw new Error('tokenEnv must name an environment variable.');
   }
-  const accountLinkTokenEnv = 'accountLinkTokenEnv' in value ? value.accountLinkTokenEnv : undefined;
-  if (accountLinkTokenEnv !== undefined && (typeof accountLinkTokenEnv !== 'string'
-    || !/^[A-Z][A-Z0-9_]*$/.test(accountLinkTokenEnv) || accountLinkTokenEnv === tokenEnv
-    || !['127.0.0.1', '[::1]'].includes(url.hostname))) {
-    throw new Error('Account linking requires a separate token environment variable and a loopback WebCraft origin.');
+  // WebCraft 1.0.0-beta.1 authenticates every internal route, account linking included, with the
+  // instance's single WEBCRAFT_TOKEN. The former separate account-link token is no longer read.
+  if ('accountLinkTokenEnv' in value) {
+    console.warn(`${folder}: accountLinkTokenEnv is no longer used; account linking uses tokenEnv. Replace it with "accountLinks": true.`);
+  }
+  const accountLinks = 'accountLinks' in value ? value.accountLinks : 'accountLinkTokenEnv' in value;
+  if (typeof accountLinks !== 'boolean') throw new Error('accountLinks must be true or false.');
+  if (accountLinks && (!tokenEnv || !['127.0.0.1', '[::1]'].includes(url.hostname))) {
+    throw new Error('Account linking requires tokenEnv and a loopback WebCraft origin.');
   }
   const info = 'infoExposure' in value ? value.infoExposure : 'public';
   const status = 'statusExposure' in value ? value.statusExposure : tokenEnv ? 'internal' : 'public';
@@ -157,13 +163,35 @@ function parseInstance(folder: string, value: unknown, directory: string): Insta
   }
   return {
     ...storage, tabs,
-    webcraft: { origin: url.origin, tokenEnv, accountLinkTokenEnv, info, status, directoryTransport, onlinePlayersTransport,
+    webcraft: { origin: url.origin, tokenEnv, accountLinks, info, status, directoryTransport, onlinePlayersTransport,
       playerHistory, playerRoster, achievements, quests, ponder },
   };
 }
 
+/** WEBCRAFT_TOKEN format: 43 to 128 URL-safe characters. */
+export const webcraftTokenPattern = /^[A-Za-z0-9_-]{43,128}$/;
+
+/**
+ * Startup check of every instance's token, by variable name only (values are never logged).
+ * Returns the problems so callers and tests can inspect them.
+ */
+export function checkWebcraftTokens(instances: ReadonlyMap<string, Instance>, env: NodeJS.ProcessEnv = process.env) {
+  const problems: string[] = [];
+  const owners = new Map<string, string>();
+  for (const { alias, webcraft } of instances.values()) {
+    if (!webcraft?.tokenEnv) continue;
+    const value = env[webcraft.tokenEnv];
+    if (!value) problems.push(`${alias}: ${webcraft.tokenEnv} is not set.`);
+    else if (!webcraftTokenPattern.test(value)) problems.push(`${alias}: ${webcraft.tokenEnv} must be 43 to 128 URL-safe characters (A-Z, a-z, 0-9, - and _).`);
+    else if (owners.has(value)) problems.push(`${alias}: ${webcraft.tokenEnv} has the same value as ${owners.get(value)}; give each instance its own token.`);
+    else owners.set(value, alias);
+  }
+  for (const problem of problems) console.warn(`WebCraft token: ${problem}`);
+  return problems;
+}
+
 export function webcraftToken(variable: string | undefined) {
   const token = variable && process.env[variable];
-  if (!token || !/^[A-Za-z0-9_-]{43,128}$/.test(token)) return undefined;
+  if (!token || !webcraftTokenPattern.test(token)) return undefined;
   return token;
 }
