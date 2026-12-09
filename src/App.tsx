@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import discordLogo from '../assets/discord-symbol-white.svg';
+import { AboutPage } from './about/AboutPage';
+import { copyrightPolicy } from './about/copyrightPolicy';
+import { privacyPolicyTitle } from './about/interimPrivacyNotice';
 import { CatalogImportNotice } from './items/CatalogImportNotice';
 import { CatalogLanguageNotice } from './items/CatalogLanguageNotice';
 import { ServerItems } from './items/ItemCatalog';
 import { HomeHighlight } from './layout/HomeHighlight';
-import { HomeLeaderboard } from './layout/HomeLeaderboard';
 import { DonationPanel } from './layout/DonationPanel';
-import { InfoPanel } from './layout/InfoPanel';
 import { PageError } from './layout/PageError';
 import { PageLayout } from './layout/PageLayout';
 import { ServerOverview } from './layout/ServerOverview';
+import { YuzuClubPanel } from './layout/YuzuClubPanel';
 import { isServerAlias } from './minecraftServers.mjs';
 import { catalogPageUrl, itemUrl, pageUrl, routeFromUrl, serverPath,
   type ItemRecipeView, type PlayerProfileTab, type RecipeIngredientRoute } from './navigation';
@@ -18,7 +19,6 @@ import { PlayerProfile } from './players/PlayerProfile';
 import { ItemPonderLinks } from './ponder/ItemPonderLinks';
 import { usePreferences } from './PreferencesProvider';
 import { useLiveCatalog, useServerDirectory } from './ServerDirectoryProvider';
-import { NugwaPortrait } from './portrait/NugwaPortrait';
 import { WinterScene } from './scene/WinterScene';
 import { usePageLocation } from './usePageLocation';
 import { pageMetadata, pageTitle, profileName } from './pageMetadata.mts';
@@ -44,7 +44,7 @@ function storeServerSelection(server?: string) {
 }
 
 export function App({ animate = true }: { animate?: boolean }) {
-  const { text } = usePreferences();
+  const { text, aboutText } = usePreferences();
   const { servers, loaded } = useServerDirectory();
   const isKnownServer = (alias: string) => !loaded || servers.some(server => server.alias === alias);
   const panels = useRef<HTMLDivElement>(null);
@@ -54,9 +54,8 @@ export function App({ animate = true }: { animate?: boolean }) {
   const { page } = route;
   const routeServer = 'server' in route ? route.server : undefined;
   const activeServer = routeServer ?? rememberedServer;
-  const catalogUpdate = useLiveCatalog(page === 'notFound' ? undefined : activeServer);
-  const playersServer = servers.find(server => server.alias === activeServer && server.tabs.includes('players'))
-    ?? servers.find(server => server.tabs.includes('players'));
+  const contentServer = page === 'about' || page === 'notFound' ? undefined : activeServer;
+  const catalogUpdate = useLiveCatalog(contentServer);
   const params = new URL(url, window.location.origin).searchParams;
   const playerName = routeServer && profileName(page, params);
   const requestedTab = page === 'players' ? params.get('tab') : 'achievements';
@@ -99,7 +98,10 @@ export function App({ animate = true }: { animate?: boolean }) {
     return () => observer.disconnect();
   }, [page, playerName, routeServer]);
   const item = 'item' in route ? route.item : undefined;
-  const title = pageTitle(item?.id ?? pageMetadata(page, routeServer, playerName).name);
+  const aboutTitles = { ...aboutText.titles, copyright: copyrightPolicy.title, privacy: privacyPolicyTitle };
+  const title = pageTitle(route.page === 'about'
+    ? aboutTitles[route.section]
+    : item?.id ?? pageMetadata(route.page, routeServer, playerName).name);
   useLayoutEffect(() => {
     document.title = title;
   }, [title]);
@@ -193,11 +195,12 @@ export function App({ animate = true }: { animate?: boolean }) {
 
   return <WinterScene animate={animate} page={page} server={page === 'notFound' ? undefined : routeServer ?? rememberedServer}
     onClearServer={clearServer} panelsRef={panels} playerProfile={profile}>
-    <ItemPonderLinks server={page === 'notFound' ? undefined : activeServer} catalogVersion={catalogUpdate?.version ?? undefined}
+    <ItemPonderLinks server={contentServer} catalogVersion={catalogUpdate?.version ?? undefined}
       importRevision={catalogUpdate?.status?.state === 'succeeded' ? catalogUpdate.status.revision : undefined} location={url}>
-      {page !== 'items' && activeServer && page !== 'notFound' &&
+      {page !== 'items' && contentServer &&
         <CatalogImportNotice status={catalogUpdate?.status} updating={!!catalogUpdate?.version} />}
       {page === 'notFound' && <PageError code={404} />}
+      {route.page === 'about' && <AboutPage section={route.section} />}
       {page === 'players' && !routeServer && <PlayerServerSelection />}
       {(route.page === 'players' || route.page === 'achievements') && route.server && (profile
         ? <PlayerProfile key={`${route.server}/${profile.name.toLowerCase()}`} server={route.server} {...profile}
@@ -212,30 +215,11 @@ export function App({ animate = true }: { animate?: boolean }) {
       {page === 'home' && <PageLayout layout="home">
         <div className="home-main">
           <ServerOverview activeServer={activeServer} compact />
-          <HomeHighlight />
-          <div className="page-layout-content" data-layout="grid">
-            <div className="home-column">
-            <InfoPanel title={text.about}>
-              <p className="info-panel-note">{text.officialMinecraftAccount}</p>
-              <p>{text.server}</p>
-              <p>{text.communityLanguage}</p>
-              <a className="discord-invite" href="https://discord.gg/qsggTTjKE8" target="_blank" rel="noopener noreferrer">
-                <img src={discordLogo} width={36} height={27} alt="" loading="lazy" />
-                {text.discordInvite}
-              </a>
-            </InfoPanel>
-              <DonationPanel />
-            </div>
-            <div className="home-dashboard">
-              <InfoPanel title={text.dashboard}>
-                <div className="player-dashboard-preview">
-                  <p>{text.dashboardSoon}</p>
-                  <NugwaPortrait server={activeServer} profileServer={playersServer?.alias} />
-                </div>
-              </InfoPanel>
-              <HomeLeaderboard />
-            </div>
+          <div className="home-feature-row">
+            <YuzuClubPanel activeServer={activeServer} />
+            <HomeHighlight />
           </div>
+          <DonationPanel />
         </div>
         <ServerOverview activeServer={activeServer} />
       </PageLayout>}

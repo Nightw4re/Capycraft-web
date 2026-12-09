@@ -2,6 +2,8 @@ import de from './locales/de';
 import es from './locales/es';
 import fr from './locales/fr';
 import ja from './locales/ja';
+import lv from './locales/lv';
+import tlh from './locales/tlh';
 import uk from './locales/uk';
 
 export const dyeColors = {
@@ -25,7 +27,7 @@ export const dyeColors = {
 
 export type ButtonColor = keyof typeof dyeColors;
 export const buttonColors = Object.keys(dyeColors) as ButtonColor[];
-export const languageOptions = [
+const standardLanguageOptions = [
   { value: 'en', label: 'English', lang: 'en', flag: 'gb' },
   { value: 'cs', label: 'Čeština', lang: 'cs', flag: 'cz' },
   { value: 'ja', label: '日本語', lang: 'ja', flag: 'jp' },
@@ -33,8 +35,19 @@ export const languageOptions = [
   { value: 'de', label: 'Deutsch', lang: 'de', flag: 'de' },
   { value: 'fr', label: 'Français', lang: 'fr', flag: 'fr' },
   { value: 'es', label: 'Español', lang: 'es', flag: 'es' },
+  { value: 'lv', label: 'Latviešu', lang: 'lv', flag: 'lv' },
 ] as const;
+export const languageOptions = [
+  ...standardLanguageOptions,
+  { value: 'tlh', label: 'tlhIngan Hol / Klingon', lang: 'tlh', flag: 'tlh' } as const,
+].sort((left, right) => left.label.localeCompare(right.label, 'en'));
 export type Language = typeof languageOptions[number]['value'];
+export type StandardLanguage = typeof standardLanguageOptions[number]['value'];
+export type LanguageFlag = typeof languageOptions[number]['flag'];
+
+export function standardLanguage(language: Language): StandardLanguage {
+  return standardLanguageOptions.find(option => option.value === language)?.value ?? 'en';
+}
 export const preferencesStorageKey = 'capycraft.preferences';
 
 export function isLanguage(value: unknown): value is Language {
@@ -254,6 +267,7 @@ const baseTranslations = {
     supportDonate: 'Přispět přes PayPal',
     supportDonateRevolut: 'Přispět přes Revolut',
     supportSoon: 'Příspěvky brzy spustíme.',
+    supportUnavailable: 'Údaje o příspěvcích momentálně nejsou dostupné.',
     supportClaim: 'Pro získání role napiš do poznámky v PayPalu své uživatelské jméno na Discordu. Když se tu přihlásíš přes Discord, uvidíš svůj yuzu odznak i na webu.',
     supportClaimNamed: (name: string) => `Pro získání role napiš do poznámky v PayPalu své jméno na Discordu: ${name}.`,
     yuzuClub: 'Yuzu Club',
@@ -512,6 +526,7 @@ const baseTranslations = {
     supportDonate: 'Donate with PayPal',
     supportDonateRevolut: 'Donate with Revolut',
     supportSoon: 'Donations open soon.',
+    supportUnavailable: 'Donation information is currently unavailable.',
     supportClaim: 'To get the role, put your Discord username in the PayPal note. Sign in with Discord here to see your yuzu badge on the site too.',
     supportClaimNamed: (name: string) => `To get the role, put your Discord username ${name} in the PayPal note.`,
     yuzuClub: 'Yuzu Club',
@@ -579,7 +594,18 @@ const baseTranslations = {
 };
 
 export type SiteMessages = typeof baseTranslations.en;
-export const translations: Record<Language, SiteMessages> = { ...baseTranslations, ja, uk, de, fr, es };
+export const translations: Record<Language, SiteMessages> = {
+  ...baseTranslations, ja, uk, de, fr, es, lv,
+  tlh: {
+    ...tlh,
+    supportUnavailable: baseTranslations.en.supportUnavailable,
+    signInNotConfigured: baseTranslations.en.signInNotConfigured,
+    signInUnavailable: 'Sign-in is currently unavailable.',
+    signInCancelled: baseTranslations.en.signInCancelled,
+    signInFailed: baseTranslations.en.signInFailed,
+    signOutFailed: baseTranslations.en.signOutFailed,
+  },
+};
 
 export function readButtonColor(value: unknown): ButtonColor {
   if (value === 'gold') return 'yellow';

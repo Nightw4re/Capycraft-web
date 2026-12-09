@@ -1,4 +1,5 @@
 import type { MouseEvent } from 'react';
+import { readAboutSection, type AboutSection } from './about/aboutRoutes.ts';
 import { defaultAlias, isServerAlias, isServerPage, type ServerPage } from './minecraftServers.mjs';
 import { isItemId, parsePublicItemPath, publicItemPath } from './items/itemRoutes.mts';
 import { legacyQuestsLocation, playersPath, profileName, serverPagePattern } from './pageMetadata.mts';
@@ -9,10 +10,11 @@ export type ItemRecipeView = 'recipes' | 'uses';
 export type RecipeIngredientRoute = { recipe: string; slot: number };
 export type ItemRoute = { id: string; view: ItemRecipeView; station?: string; recipePage?: number; ingredient?: RecipeIngredientRoute };
 type ServerSection = Exclude<ServerPage, 'quests' | 'ponder'>;
-export type Page = 'home' | ServerSection | 'notFound';
+export type Page = 'home' | 'about' | ServerSection | 'notFound';
 
 export type Route =
   | { page: 'home'; server?: string; item?: ItemRoute }
+  | { page: 'about'; section: AboutSection }
   | { page: 'players'; server?: never }
   | { page: ServerSection; server: string; item?: ItemRoute; catalogPage?: number; catalogQuery?: string }
   | { page: 'notFound' };
@@ -42,7 +44,7 @@ function joinUrl(path: string, params: URLSearchParams) {
 export function itemUrl(url: string, item?: ItemRoute) {
   url = normalizeQuestUrl(url);
   const route = routeFromUrl(url);
-  if (route.page === 'notFound') return url;
+  if (route.page === 'notFound' || route.page === 'about') return url;
   const server = route.server;
   if (!isServerAlias(server)) return url;
   const { params } = splitUrl(url);
@@ -137,6 +139,8 @@ function readPageNumber(value: string | null) {
 export function routeFromUrl(url: string, isKnownServer?: (alias: string) => boolean): Route {
   const { path, params } = splitUrl(normalizeQuestUrl(url));
   if (path === homePath) return { page: 'home' };
+  const aboutSection = readAboutSection(path);
+  if (aboutSection) return { page: 'about', section: aboutSection };
   if (path === playersPath || path === `${playersPath}/`) return { page: 'players' };
   const publicItem = parsePublicItemPath(path);
   const match = publicItem ? null : serverPagePattern.exec(path);

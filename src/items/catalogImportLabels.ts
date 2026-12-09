@@ -1,4 +1,4 @@
-import type { Language } from '../preferences';
+import type { StandardLanguage } from '../preferences';
 import type { VisibleImportStage } from './catalogImportProgress.mts';
 
 type ImportLabels = {
@@ -12,7 +12,17 @@ type ImportLabels = {
   stages: Record<VisibleImportStage, string>;
 };
 
-export const catalogImportLabels: Record<Language, ImportLabels> = {
+export const catalogImportLabels: Record<StandardLanguage, ImportLabels> = {
+  lv: {
+    title: 'Datu imports', total: 'Aptuvenais kopējais progress',
+    step: (position, count) => `Solis ${position} / ${count}`,
+    active: 'Notiek', complete: 'Pabeigts', skipped: 'Izlaists', pending: 'Gaida',
+    stages: {
+      reading: 'Pārbaudīt un nolasīt arhīvu', 'ponder-scenes': 'Apstrādāt Ponder ainas',
+      'ponder-definitions': 'Importēt Ponder shēmas', items: 'Importēt priekšmetus un attēlus',
+      'recipe-index': 'Indeksēt lietojumu receptēs', publishing: 'Publicēt datus',
+    },
+  },
   en: {
     title: 'Data import', total: 'Estimated overall progress',
     step: (position, count) => `Step ${position} / ${count}`,

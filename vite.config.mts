@@ -16,9 +16,12 @@ import { questsPath } from './src/quests.mts';
 import { ponderPath } from './src/ponder/format.mts';
 import { catalogSubdirectory } from './src/minecraftServers.mjs';
 import { accountPath } from './src/auth/account.mts';
+import { modLicensesPath } from './src/about/modLicenses.mts';
+import { leaderboardPath } from './src/leaderboard.mts';
 
 const apiOrigin = 'http://127.0.0.1:8787';
-const apiPaths = [serverDirectoryPath, '/api/players', achievementsPath, questsPath, ponderPath, itemSearchPath, itemRecipeUsesPath];
+const apiPaths = [serverDirectoryPath, '/api/players', achievementsPath, questsPath, ponderPath, itemSearchPath,
+  itemRecipeUsesPath, modLicensesPath, leaderboardPath, '/api/donations', '/api/supporters'];
 const proxy = {
   [`^${accountPath}(?:\\?|$)`]: { target: apiOrigin, xfwd: true },
   [`^${liveUpdatesPath}$`]: { target: apiOrigin, ws: true },

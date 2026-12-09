@@ -1,11 +1,19 @@
 import islands from '../../assets/capybara-snow-islands.png';
-import type { Language } from '../preferences';
+import { standardLanguage, type Language, type StandardLanguage } from '../preferences';
+import lvFacts from '../locales/lv-facts';
+import tlhFacts from '../locales/tlh-facts';
 
 type FactCopy = { title: string; body: string };
-type Fact = Record<Language, FactCopy> & {
-  id: string;
+type Fact = Record<Exclude<StandardLanguage, 'lv'>, FactCopy> & {
+  id: keyof typeof lvFacts;
   image: { src: string; className?: string };
 };
+
+export function homeHighlightFactCopy(fact: Fact, language: Language): FactCopy {
+  if (language === 'tlh') return tlhFacts[fact.id];
+  const locale = standardLanguage(language);
+  return locale === 'lv' ? lvFacts[fact.id] : fact[locale];
+}
 
 const winterCapybara = { src: islands, className: 'home-highlight-winter-capybara' };
 
@@ -232,6 +240,38 @@ export const homeHighlightFacts: readonly Fact[] = [
     en: {
       title: 'Can you catch it blinking?',
       body: 'Our winter capybara in the bottom-left corner blinks every now and then. See if you can catch it the next time you look over at the lantern.',
+    },
+  },
+  {
+    id: 'yuzu-bath',
+    image: winterCapybara,
+    ja: {
+      title: 'カピバラのゆず湯',
+      body: '日本の一部の動物園では、冬至の伝統にちなんで、カピバラたちがユズを浮かべた温かいお風呂を楽しんでいます。',
+    },
+    uk: {
+      title: 'Ванни з юдзу',
+      body: 'У деяких японських зоопарках капібари насолоджуються теплими ваннами з цитрусовими плодами юдзу, що плавають на поверхні води, за традицією зимового сонцестояння.',
+    },
+    de: {
+      title: 'Bäder mit Yuzu',
+      body: 'In einigen japanischen Zoos genießen Wasserschweine warme Bäder mit schwimmenden Yuzu-Zitrusfrüchten, inspiriert von einem traditionellen Brauch zur Wintersonnenwende.',
+    },
+    fr: {
+      title: 'Des bains au yuzu',
+      body: "Dans certains zoos japonais, les capybaras profitent de bains chauds dans lesquels flottent des yuzus, en s'inspirant d'une tradition du solstice d'hiver.",
+    },
+    es: {
+      title: 'Baños con yuzu',
+      body: 'En algunos zoológicos japoneses, los capibaras disfrutan de baños de agua caliente con frutos cítricos de yuzu flotando en el agua, siguiendo una tradición del solsticio de invierno.',
+    },
+    cs: {
+      title: 'Koupele s yuzu',
+      body: 'V některých japonských zoologických zahradách si kapybary užívají teplé koupele s plovoucími citrusovými plody yuzu, inspirované tradicí zimního slunovratu.',
+    },
+    en: {
+      title: 'Yuzu baths',
+      body: 'In some Japanese zoos, capybaras enjoy warm baths with floating yuzu citrus fruits, inspired by a traditional winter solstice custom.',
     },
   },
 ];

@@ -4,9 +4,11 @@ import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { createClerkClient } from '@clerk/backend';
 import { linkCodePattern, type MinecraftLink } from '../src/auth/account.mts';
+import { readPrivacyFields } from '../src/auth/playerPrivacy.mts';
 import { isServerAlias } from '../src/minecraftServers.mjs';
 import { webcraftToken, type Instance } from './instances.mts';
 import { uuidPattern } from './playerRoster.mts';
+import { createPlayerPrivacy } from './playerPrivacy.mts';
 
 const redeemPath = '/api/v1/internal/account-links/redeem';
 const attemptLifetime = 10 * 60_000;
@@ -88,14 +90,14 @@ type SupporterAccounts = {
 };
 
 export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<string, Instance>,
-  supporters?: SupporterAccounts, config = clerkConfiguration()) {
+  supporters?: SupporterAccounts, config = clerkConfiguration(),
+  onPrivacyChange: (server: string) => void = () => {}) {
   const destinations = new Map<string, { url: URL; token: string }>();
   for (const { alias, webcraft } of instances.values()) {
-    if (!webcraft?.accountLinkTokenEnv) continue;
-    const token = webcraftToken(webcraft.accountLinkTokenEnv);
-    if (token && token !== webcraftToken(webcraft.tokenEnv)) {
-      destinations.set(alias, { url: new URL(redeemPath, webcraft.origin), token });
-    }
+    if (!webcraft?.accountLinks) continue;
+    // Same WEBCRAFT_TOKEN as the instance's other internal routes
+    const token = webcraftToken(webcraft.tokenEnv);
+    if (token) destinations.set(alias, { url: new URL(redeemPath, webcraft.origin), token });
   }
 
   database.exec(`
@@ -131,8 +133,9 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
   const getAttempt = database.prepare('SELECT attempt_id FROM minecraft_link_attempts WHERE clerk_user_id = ? AND server = ? AND code_digest = ?');
   const rateLimit = redemptionRateLimit();
   cleanAttempts.run(Date.now());
+  const privacy = createPlayerPrivacy(database);
 
-  return async function serveAccount(request: IncomingMessage, response: ServerResponse) {
+  async function serveAccount(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     const send = (status: number, body: object) => response.writeHead(status).end(JSON.stringify(body));
@@ -143,14 +146,14 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
     };
 
     try {
-      if (request.method !== 'GET' && request.method !== 'POST') {
-        response.setHeader('Allow', 'GET, POST');
+      if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'PUT') {
+        response.setHeader('Allow', 'GET, POST, PUT');
         return fail(405, 'method_not_allowed');
       }
       if (request.url?.includes('?')) return fail(400, 'invalid_request');
       if (!config) return fail(503, 'account_unavailable');
       const origin = request.headers.origin;
-      if (request.method === 'POST' && (!origin || !config.origins.includes(origin))) {
+      if (request.method !== 'GET' && (!origin || !config.origins.includes(origin))) {
         return fail(403, 'origin_not_allowed');
       }
       const authorization = request.headers.authorization;
@@ -170,11 +173,31 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       if (request.method === 'GET') {
         createAccount.run(userId, now);
         const supporter = supporters ? await supporters.status(userId).catch(() => null) : null;
-        return send(200, { servers: [...destinations.keys()].sort(), links: listLinks.all(userId), ...supporter });
+        const links = listLinks.all(userId).map(row => {
+          const link = { server: String(row.server), uuid: String(row.uuid), name: String(row.name) };
+          const hidden = privacy.getHidden(link.server, link.uuid);
+          return hidden.length ? { ...link, hidden } : link;
+        });
+        return send(200, { servers: [...destinations.keys()].sort(), links, ...supporter });
       }
-      const delay = rateLimit(userId, request, now);
-      if (delay) return limited(String(delay));
+      if (request.method === 'POST') {
+        const delay = rateLimit(userId, request, now);
+        if (delay) return limited(String(delay));
+      }
       const body = await readJsonBody(request);
+      if (request.method === 'PUT') {
+        if (!body || typeof body !== 'object' || !('server' in body) || !isServerAlias(body.server)) {
+          return fail(400, 'invalid_request');
+        }
+        const { server } = body;
+        const hidden = 'hidden' in body ? readPrivacyFields(body.hidden) : undefined;
+        if (!hidden) return fail(400, 'invalid_request');
+        const link = getLink.get(userId, server);
+        if (!link || !instances.has(server)) return fail(404, 'player_not_found');
+        privacy.setHidden(server, String(link.uuid), hidden);
+        onPrivacyChange(server);
+        return send(200, { server, hidden });
+      }
       const showInThanks = readThanksPreference(body);
       if (showInThanks !== null) {
         if (!supporters) return fail(404, 'not_found');
@@ -242,5 +265,6 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
     } finally {
       request.resume();
     }
-  };
+  }
+  return Object.assign(serveAccount, { privacy });
 }

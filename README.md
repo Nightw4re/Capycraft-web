@@ -15,6 +15,8 @@ The [development guide](docs/development.md#local-development) covers Node.js, s
 | Configure a WebCraft server or its directory feed | [WebCraft instances](docs/webcraft-instances.md) |
 | Work on players, history, achievements, quests, or equipment | [Players and progress](docs/players.md) · [Local equipment](docs/local-equipment.md) |
 | Update sign-in or link Minecraft accounts | [Clerk and Minecraft linking](docs/account-sign-in.md) |
+| Review personal-data processing before publishing a privacy notice | [Privacy requirements audit](docs/privacy-audit.md) |
+| Track planned project work | [Project TODO](TODO.md) |
 | Change catalog browsing, sharing, or recipe UI | [Items and recipes](docs/items.md) |
 | Import catalogs, migrate storage, or index recipe uses | [Catalog publishing](docs/catalog-publishing.md) |
 | Import or verify captured scenes and guides | [Ponder scenes](docs/ponder.md) |

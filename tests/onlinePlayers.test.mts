@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WebSocket, WebSocketServer } from 'ws';
-import { type Instance } from '../server/instances.mts';
+import { itemCatalogDirectories, loadInstances, type Instance } from '../server/instances.mts';
 import { attachLiveUpdates } from '../server/liveUpdates.mts';
 import { createOnlinePlayers } from '../server/onlinePlayers.mts';
 import { createPlayerStats } from '../server/playerStats.mts';
@@ -24,6 +24,40 @@ const token = 'test_'.repeat(10);
 const tokenEnv = 'CAPYCRAFT_TEST_ROSTER_TOKEN';
 const route = '/api/v1/internal/players/online';
 process.env[tokenEnv] = token;
+
+test('a named catalog-only instance can be listed first before it has data', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'capycraft-catalog-instance-'));
+  const database = new DatabaseSync(':memory:');
+  t.after(async () => {
+    database.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const evo2 = join(directory, 'evo2');
+  const atm10 = join(directory, 'atm10');
+  await Promise.all([mkdir(evo2), mkdir(atm10)]);
+  await Promise.all([
+    writeFile(join(evo2, 'server.json'), JSON.stringify({ name: 'FTB Evolution 2', order: 0, tabs: ['items'] })),
+    writeFile(join(atm10, 'server.json'), JSON.stringify({ webcraftUrl: 'http://127.0.0.1:8080' })),
+  ]);
+  const instances = loadInstances(directory);
+  const config = instances.get('evo2');
+  assert.equal(config?.webcraft, undefined);
+  assert.equal(config?.inbox, join(evo2, 'imports'));
+  const catalogs = itemCatalogDirectories(instances, join(directory, 'legacy'));
+  assert.equal(catalogs.get('evo2'), join(evo2, 'catalog'));
+  const serverDirectory = createServerDirectory(database, instances, () => false, catalogs);
+  const pending = (await serverDirectory.snapshot())[0];
+  assert.equal(pending.alias, 'evo2');
+  assert.equal(pending.name, 'FTB Evolution 2');
+  assert.equal(pending.access, 'pending');
+  assert.deepEqual(pending.tabs, []);
+  assert.equal(pending.playersOnline, undefined);
+  await mkdir(join(evo2, 'catalog'));
+  await writeFile(join(evo2, 'catalog', 'catalog.json'), JSON.stringify({ state: 'ready' }));
+  const published = (await serverDirectory.snapshot())[0];
+  assert.equal(published.access, 'catalog');
+  assert.deepEqual(published.tabs, ['items']);
+});
 
 async function listen(server: Server) {
   server.listen(0, '127.0.0.1');

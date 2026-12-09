@@ -114,6 +114,7 @@ function createRoster(alias: string, webcraft: NonNullable<Instance['webcraft']>
 
   return {
     get,
+    notify: () => { for (const listener of listeners) listener(current); },
     refreshHistory: () => publish(source),
     currentlyLists: (name: string) => current.status === 'ready'
       && current.players.some(player => player.name.toLowerCase() === name),
@@ -142,7 +143,21 @@ function createRoster(alias: string, webcraft: NonNullable<Instance['webcraft']>
   };
 }
 
-export function createOnlinePlayers(instances: ReadonlyMap<string, Instance>, stats?: ReturnType<typeof createPlayerStats>) {
+export function projectRosterPrivacy(state: OnlinePlayersState, hideLastSeen: (name: string) => boolean): OnlinePlayersState {
+  const previous = state.previousPlayers?.map(player => {
+    if (!hideLastSeen(player.name)) return player;
+    const { lastSeenAt, ...visible } = player;
+    return visible;
+  });
+  const shared = previous ? { ...state, previousPlayers: previous } : state;
+  return shared.status === 'ready' ? {
+    ...shared,
+    players: shared.players.map(player => hideLastSeen(player.name) ? { ...player, lastSeenHidden: true } : player),
+  } : shared;
+}
+
+export function createOnlinePlayers(instances: ReadonlyMap<string, Instance>, stats?: ReturnType<typeof createPlayerStats>,
+  hideLastSeen: (server: string, name: string) => boolean = () => false) {
   const feeds = new Map<string, ReturnType<typeof createRoster>>();
   for (const { alias, tabs, webcraft } of instances.values()) {
     if (tabs.includes('players') && webcraft && (webcraft.onlinePlayersTransport || stats && webcraft.playerRoster)) {
@@ -150,10 +165,13 @@ export function createOnlinePlayers(instances: ReadonlyMap<string, Instance>, st
     }
   }
   return {
-    get: async (alias: string) => feeds.get(alias)?.get() ?? disabled,
+    get: async (alias: string) => projectRosterPrivacy(await feeds.get(alias)?.get() ?? disabled, name => hideLastSeen(alias, name)),
     lists: async (alias: string, name: string) => feeds.get(alias)?.lists(name) ?? false,
     listsAnywhere: (name: string) => [...feeds.values()].some(feed => feed.currentlyLists(name.toLowerCase())),
-    subscribe: (alias: string, listener: Listener) => feeds.get(alias)?.subscribe(listener),
+    subscribe: (alias: string, listener: Listener) => feeds.get(alias)?.subscribe(
+      state => listener(projectRosterPrivacy(state, name => hideLastSeen(alias, name))),
+    ),
+    refreshPrivacy: (alias: string) => feeds.get(alias)?.notify(),
     refreshHistory: () => { for (const feed of feeds.values()) feed.refreshHistory(); },
     stop: () => { for (const feed of feeds.values()) feed.stop(); },
   };

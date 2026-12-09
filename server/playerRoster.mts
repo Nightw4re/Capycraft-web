@@ -88,7 +88,7 @@ export function createPlayerRoster(database: DatabaseSync, instances: ReadonlyMa
       if (response.status === 403) {
         const body: { error?: unknown } | null = await response.json().catch(() => null);
         if (body?.error === 'feed_access_disabled') {
-          console.warn(`Could not refresh the WebCraft roster for ${alias}. Set a valid WEBCRAFT_FEED_TOKEN in the WebCraft server process and restart it.`);
+          console.warn(`Could not refresh the WebCraft roster for ${alias}. Check that the instance's tokenEnv matches WEBCRAFT_TOKEN in the WebCraft server process.`);
           return;
         }
       }

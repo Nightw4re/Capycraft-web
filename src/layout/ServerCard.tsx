@@ -2,7 +2,7 @@ import { Fragment, useId, type ReactNode } from 'react';
 import copyIcon from '../../assets/pixel-copy-papers.png';
 import { useNotifications } from '../notifications/Notifications';
 import { usePreferences } from '../PreferencesProvider';
-import type { Language } from '../preferences';
+import type { StandardLanguage } from '../preferences';
 import type { ServerPerformance, ServerStatus } from '../serverDirectoryTypes';
 import { worldGameTimeTenthsOfDay } from '../directoryUpdates.mts';
 import { parseMinecraftMotd } from './minecraftMotd';
@@ -29,6 +29,7 @@ export type MinecraftServer = {
 const unavailableStat = '—';
 
 const tickPerformanceHelp = {
+  lv: 'MSPT ir vidējais viena spēles takts apstrādes laiks. Vērtība p95 rāda, ka 95 % mērīto taktu ilga ne vairāk par šo laiku. Pie 20 TPS serverim ir 50 ms vienas takts apstrādei.',
   cs: 'MSPT je průměrný čas zpracování jednoho ticku. Hodnota p95 říká, že 95 % měřených ticků trvalo nejvýš tolik. Pro běžných 20 TPS má server 50 ms na každý tick.',
   en: 'MSPT is the average processing time per tick. The p95 is the time that 95% of sampled ticks took at most. At the standard 20 TPS, the server has 50 ms per tick.',
   de: 'MSPT ist die durchschnittliche Verarbeitungszeit pro Tick. 95 % der gemessenen Ticks dauerten höchstens so lange wie der p95-Wert. Bei 20 TPS stehen pro Tick 50 ms zur Verfügung.',
@@ -36,9 +37,9 @@ const tickPerformanceHelp = {
   fr: 'Le MSPT mesure le temps de traitement moyen par tick. 95 % des ticks mesurés ont duré au plus la valeur p95. À 20 TPS, le serveur dispose de 50 ms par tick.',
   ja: 'MSPT は 1 ティックあたりの平均処理時間です。測定したティックの 95% は p95 の値以下でした。通常の 20 TPS では、1 ティックに使える時間は 50 ms です。',
   uk: 'MSPT — середній час обробки одного тіку. Тривалість 95 % виміряних тіків не перевищувала значення p95. За стандартних 20 TPS на один тік припадає 50 мс.',
-} satisfies Record<Language, string>;
+} satisfies Record<StandardLanguage, string>;
 
-function formatDuration(value: number, language: Language) {
+function formatDuration(value: number, language: StandardLanguage) {
   const format = (amount: number, unit: 'day' | 'hour' | 'minute') =>
     new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' }).format(amount);
   return value < 1440
@@ -46,10 +47,11 @@ function formatDuration(value: number, language: Language) {
     : `${format(Math.floor(value / 1440), 'day')} ${format(Math.floor(value / 60) % 24, 'hour')}`;
 }
 
-export function ServerCard({ server, titleHref, active, children, compact = false }: {
+export function ServerCard({ server, titleHref, active, children, details, compact = false }: {
   server: MinecraftServer; titleHref?: string; active?: boolean; children?: ReactNode; compact?: boolean;
+  details?: { label: string; expanded: boolean; onToggle: () => void; content: ReactNode };
 }) {
-  const { language, text } = usePreferences();
+  const { displayLanguage: language, text } = usePreferences();
   const { address, motd, name, players, uptimeMinutes, totalUptimeMinutes, worldGameTimeTicks,
     performance, status, lastSeenAt, modpack } = server;
   const nameId = useId();
@@ -90,7 +92,7 @@ export function ServerCard({ server, titleHref, active, children, compact = fals
             </span>
           </button>
         ) : <span className="server-card-logo">{logo}</span>)}
-        <div>
+        <div className="server-card-heading">
           <div className="server-card-title">
             {status && <StatusDot status={status} label={text.serverStatusLabel} statusText={text.serverStatus[status]}
               details={lastSeen && <>{text.serverLastSeen}{' '}
@@ -101,6 +103,9 @@ export function ServerCard({ server, titleHref, active, children, compact = fals
             <Heading id={nameId}>{titleHref
               ? <a href={titleHref} onClick={followPageLink} aria-current={active ? 'true' : undefined}>{name}</a>
               : name}</Heading>
+            {details && <button className="server-card-disclosure" type="button" aria-label={details.label}
+              title={details.label} aria-expanded={details.expanded} aria-controls={nameId + '-details'}
+              onClick={details.onToggle} />}
           </div>
           {!compact && motdParts.some(part => part.text.trim()) && <p className="server-card-motd">
             {motdParts.map(part => <span key={part.start} style={part.style}>{part.text}</span>)}
@@ -151,6 +156,9 @@ export function ServerCard({ server, titleHref, active, children, compact = fals
         </div>
       </div>}
       {children}
+      {details && <div id={nameId + '-details'} hidden={!details.expanded}>
+        {details.expanded && details.content}
+      </div>}
     </article>
   );
 }

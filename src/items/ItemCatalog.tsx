@@ -673,7 +673,7 @@ function ItemPagination({ currentPage, displayedPage = currentPage, pageCount, d
   onStep: (offset: -1 | 1) => void;
   onSelectPage: (page: number) => void;
 }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const input = useRef<HTMLInputElement>(null);
   const summary = useId();
   const format = new Intl.NumberFormat(language);
@@ -1028,7 +1028,7 @@ function ItemDetails({ item, data, variant, onVariantChange, catalog, advanced, 
   recipeView: ItemRecipeView;
   recipeLabel: string;
 }) {
-  const { text, language } = usePreferences();
+  const { text, displayLanguage: language } = usePreferences();
   const variants = data?.variants ?? [];
   const legacyRecipes = useMemo(() => data?.recipes && readLegacyRecipes(data.recipes, item.id), [data?.recipes, item.id]);
   const recipeCatalog = { item, catalog, ...navigation };

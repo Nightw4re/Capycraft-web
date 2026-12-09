@@ -90,7 +90,7 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   const origin = await listen(webcraft);
   t.after(() => { webcraft.closeAllConnections(); webcraft.close(); });
   const webcraftConfig = {
-    origin, accountLinkTokenEnv: 'CAPYCRAFT_TEST_LINK_TOKEN', info: 'public', status: 'public',
+    origin, tokenEnv: 'CAPYCRAFT_TEST_LINK_TOKEN', accountLinks: true, info: 'public', status: 'public',
     directoryTransport: 'http', playerHistory: false,
   } as const;
   const instances: ReadonlyMap<string, Instance> = new Map(['universum', 'second'].map(alias =>
@@ -127,7 +127,7 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   assert.equal(calls.length, 0);
 
   handler = createAccountApi(database, new Map([['universum', {
-    alias: 'universum', tabs: [], webcraft: { ...webcraftConfig, accountLinkTokenEnv: undefined },
+    alias: 'universum', tabs: [], webcraft: { ...webcraftConfig, accountLinks: false },
   }]]));
   const unconfigured = await get(alice);
   assert.equal(unconfigured.status, 200);
@@ -179,4 +179,23 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   const limited = await post(charlie, 'Limit_123456789A');
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get('Retry-After'), '25');
+
+  const put = (jwt: string | undefined, hidden: string[], requestOrigin = site) => fetch(`${apiOrigin}/api/account`, {
+    method: 'PUT',
+    headers: { ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}), Origin: requestOrigin, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ server: 'universum', hidden }),
+  });
+  assert.equal((await put(undefined, ['quests'])).status, 401);
+  assert.equal((await put(alice, ['quests'], 'https://other.example')).status, 403);
+  assert.equal((await put(charlie, ['quests'])).status, 404);
+  assert.equal((await put(alice, ['unknown'])).status, 400);
+  assert.deepEqual(await (await put(alice, ['lastSeen', 'quests'])).json(), { server: 'universum', hidden: ['lastSeen', 'quests'] });
+  assert.deepEqual((await (await get(alice)).json()).links[0].hidden, ['lastSeen', 'quests']);
+  assert.equal((await (await get(bob)).json()).links.find(link => link.server === 'universum').hidden, undefined);
+  database.close();
+  database = new DatabaseSync(file);
+  handler = createAccountApi(database, instances);
+  assert.deepEqual(handler.privacy.getHidden('universum', uuid), ['lastSeen', 'quests']);
+  assert.equal((await put(alice, [])).status, 200);
+  assert.deepEqual(handler.privacy.getHidden('universum', uuid), []);
 });
