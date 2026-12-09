@@ -45,6 +45,7 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
     status: server.status,
     lastSeenAt: server.lastSeenAt,
     players: { current: server.playersOnline, lastKnown: server.lastKnownPlayersOnline, max: server.maxPlayers },
+    uptimeUnavailable: server.source === 'ping',
     uptimeMinutes: server.uptimeSeconds === undefined ? undefined : Math.floor(server.uptimeSeconds / 60),
     totalUptimeMinutes: server.totalUptimeSeconds === undefined ? undefined : Math.floor(server.totalUptimeSeconds / 60),
     worldGameTimeTicks: server.worldGameTimeTicks,

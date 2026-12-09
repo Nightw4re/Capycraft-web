@@ -23,6 +23,8 @@ export type ServerSummary = ServerInformation & {
   alias: string;
   tabs: readonly ServerPage[];
   status: ServerStatus;
+  /** Set when the server only has Server List Ping data and therefore no WebCraft sections or statistics. */
+  source?: 'ping';
   access?: 'pending' | 'catalog' | 'players' | 'achievements' | 'quests' | 'ponder';
   lastSeenAt?: number;
   lastKnownPlayersOnline?: number;

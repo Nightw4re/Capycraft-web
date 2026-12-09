@@ -24,6 +24,27 @@ Enable the WebCraft Essentials mod attribution feed with `modAttributionsEnabled
 
 The Node API stores one successful snapshot per observed run and instance origin in its private SQLite database. It retries transient failures at most once per minute while the instance reports ready. A rejected request or a reported capture failure stops retries for the observed run. A previously saved snapshot remains available during outages and across Node restarts. A fresh install with no saved snapshots returns an empty list. `GET /api/mod-licenses` reads the local snapshot only and exposes mod identifiers, names, versions and license declarations to [Licences](site-ui.md#about-and-policies). It leaves contact details, notice documents, archive paths and the machine token private.
 
+## Servers without WebCraft
+
+Use the ping source for a server that cannot run WebCraft. Capycraft reads the standard Minecraft Server List Ping status and takes the public name and join address from `server.json`. This is the definition for FTB Evolution 2, saved as `data/instances/evo2/server.json`. Replace the example `ping` host and port with the game server's private listener:
+
+```json
+{
+  "alias": "evo2",
+  "source": "ping",
+  "ping": { "host": "192.0.2.10", "port": 25565 },
+  "name": "FTB Evolution 2",
+  "joinAddress": "evo2.capycraft.net",
+  "tabs": []
+}
+```
+
+`ping` is the private address that the Node API contacts. The directory API omits it. Prefer the game server's own listener over a proxy, because a proxy can answer the ping while the server behind it is down. The host is also sent as the handshake address, so a ping through a Velocity forced host must use that host name, for example `{ "host": "evo2.capycraft.net", "port": 25565 }`. The ping uses the configured port and does not look up SRV records.
+
+The API pings on startup and about once a minute, with a five-second limit for the whole exchange. It reads the MOTD, player count and limit, and server icon. The player name sample is discarded. A successful ping marks the server online. Any failed ping marks it offline and keeps the last known information as described below. The icon comes from the game server's `server-icon.png`. To show one when the ping has no usable icon, put a PNG beside `server.json` and add its file name, such as `"icon": "icon.png"`. Both sources use the 96,000-character limit.
+
+The server appears in the overview and header picker, including before its first response. An optional `order` sorts it among the other instances. Its card omits the uptime, world playtime, and performance statistics. It has no section tabs or home leaderboard entry, and direct links to its sections show the 404 page. `tabs` must be empty or omitted, and the parser rejects WebCraft settings for this source. See the [ping client](../server/serverPing.mts) for the protocol and size limits. Add a ping definition after activating a release that supports it, and move its directory out of `data/instances/` before rolling back to an earlier release. Earlier releases require `webcraftUrl` and stop at startup.
+
 ## Server directory
 
 The overview uses the configured `name` or alias while waiting for its first WebCraft response. Optional non-negative `order` values sort instances from lowest to highest, ahead of instances without an order. WebCraft can supply a new display name once connected. An instance becomes selectable after its first usable server information response. A published Items catalog or a configured live Players, Achievements, or Quests tab also makes the instance selectable while its information feed is unavailable. See [catalog publishing](catalog-publishing.md#live-publication) for import status.

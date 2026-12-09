@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync, type Dirent } from 'node:fs';
+import { isIP } from 'node:net';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { catalogSubdirectory, defaultAlias, defaultTabs, isServerAlias, isServerPage, type ServerPage } from '../src/minecraftServers.mjs';
 
@@ -11,6 +12,8 @@ export type Instance = {
   tabs: readonly ServerPage[];
   inbox?: string;
   catalog?: string;
+  /** Server List Ping source for a server without WebCraft. */
+  ping?: { host: string; port: number; name: string; address: string; icon?: string };
   webcraft?: {
     origin: string;
     /** Environment variable holding this instance's WEBCRAFT_TOKEN (one token per instance) */
@@ -86,9 +89,49 @@ export function itemCatalogDirectories(instances: ReadonlyMap<string, Instance>,
   return new Map(Array.from(instances, ([alias, instance]) => [alias, itemCatalogDirectory(instance, legacyDirectory)]));
 }
 
+function parsePingInstance(folder: string, value: object, directory: string): Instance {
+  const config = value as Record<string, unknown>;
+  const allowed = ['alias', 'source', 'ping', 'name', 'joinAddress', 'icon', 'tabs', 'order'];
+  const unsupported = Object.keys(config).find(key => !allowed.includes(key));
+  if (unsupported) throw new Error(`${unsupported} is not available with the ping source.`);
+  const alias = config.alias ?? folder;
+  if (!isServerAlias(alias)) throw new Error('Use lowercase letters, digits, and hyphens in the server alias.');
+  const { host, port } = (config.ping ?? {}) as Record<string, unknown>;
+  if (typeof host !== 'string' || host.length > 253 || (!isIP(host) && !/^[a-z0-9-]+(\.[a-z0-9-]+)*$/i.test(host))
+    || typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error('ping must contain a host name or IP address and a port.');
+  }
+  const { name, joinAddress: address, icon: iconFile, tabs = [] } = config;
+  if (typeof name !== 'string' || !name.trim() || name.length > 160
+    || typeof address !== 'string' || !/^\S{1,255}$/.test(address)) {
+    throw new Error('Set name and joinAddress to the public server name and Minecraft address.');
+  }
+  if (!Array.isArray(tabs) || tabs.length) throw new Error('A ping source has no tabs.');
+  const { order } = config;
+  if (order !== undefined && (typeof order !== 'number' || !Number.isSafeInteger(order) || order < 0)) {
+    throw new Error('order must be a non-negative integer.');
+  }
+  let icon: string | undefined;
+  if (iconFile !== undefined) {
+    if (typeof iconFile !== 'string' || !/^[a-z0-9_-]+\.png$/i.test(iconFile)) {
+      throw new Error('icon must name a PNG file beside server.json.');
+    }
+    const png = readFileSync(join(directory, iconFile));
+    icon = `data:image/png;base64,${png.toString('base64')}`;
+    if (png.toString('latin1', 0, 8) !== '\x89PNG\r\n\x1a\n' || icon.length > 96_000) {
+      throw new Error('icon must be a PNG of at most 96,000 characters as a data URL.');
+    }
+  }
+  return { alias, name: name.trim(), ...(order !== undefined && { order }), tabs: [], catalog: join(directory, 'catalog'),
+    ping: { host, port, name: name.trim(), address, icon } };
+}
+
 function parseInstance(folder: string, value: unknown, directory: string): Instance {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('An instance configuration must be a JSON object.');
+  }
+  if ('source' in value && value.source === 'ping') {
+    return parsePingInstance(folder, value, directory);
   }
   const alias = 'alias' in value ? value.alias : folder;
   if (!isServerAlias(alias)) throw new Error('Use lowercase letters, digits, and hyphens in the server alias.');

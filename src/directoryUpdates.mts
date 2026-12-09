@@ -42,6 +42,7 @@ function isSummary(value: unknown): value is ServerSummary {
     if (key === 'alias' || key === 'status' || key === 'tabs') return true;
     if (strings.has(key)) return typeof field === 'string';
     if (numbers.has(key)) return typeof field === 'number' && Number.isSafeInteger(field) && field >= 0;
+    if (key === 'source') return field === 'ping';
     if (key === 'access') return typeof field === 'string' && access.has(field);
     if (key === 'performance') {
       const performance = readServerPerformance(field);
