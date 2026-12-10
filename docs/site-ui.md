@@ -39,11 +39,14 @@ The [About routes](../src/about/aboutRoutes.ts) are public and remain available 
 | Privacy Policy | `/about/privacy` |
 | Copyright & Fair Use | `/about/copyright` |
 | Licences | `/about/licenses` |
+| WYRD Games | `/about/wyrd-games` |
 | Contact | `/about/contact` |
 
 Licences groups declared mod licenses by game instance. The list is empty until Capycraft has [a license snapshot](webcraft-instances.md#mod-licenses).
 
-The page also shows the [Klingon localization credits](localization-credits.md), independently of the mod license feed.
+The [WYRD Games page](../src/about/WyrdGames.tsx) explains that WYRD Corporation operates Capycraft as a not-for-profit, that all proceeds go back into hosting, development, and the community, and that donations are not tax-deductible because WYRD Corporation is not a 501(c)(3) organization. Its body appears in English; the navigation title is the same in every locale.
+
+The Licences page also shows the [Klingon localization credits](localization-credits.md), independently of the mod license feed.
 
 About Capycraft includes the community introduction, the Minecraft account requirement for playing on the servers, and the [official Discord invitation](../src/layout/DiscordInvite.tsx) shared with Contact. The About pages use the site's localized navigation and dye-color theme. The [Terms of Service](../src/about/TermsOfService.tsx) and [supplied copyright policy](../src/about/copyrightPolicy.ts) appear in English. The terms link to the official platform terms and refer to individual server rules where available. The Privacy Policy page shows an [English interim notice](../src/about/interimPrivacyNotice.ts) while the [maintainer draft](privacy-policy-draft.md) and [administrator checklist](privacy-audit.md#administrator-checklist-before-publication) are pending approval. The interim notice and any future approved policy use English headings and body text in every site locale. The About navigation remains localized.
 

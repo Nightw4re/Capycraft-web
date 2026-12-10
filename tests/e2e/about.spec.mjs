@@ -6,6 +6,7 @@ const pages = [
   ['/about/privacy', 'Privacy Policy'],
   ['/about/copyright', 'Copyright & Fair Use Policy'],
   ['/about/licenses', 'Licences'],
+  ['/about/wyrd-games', 'WYRD Games'],
   ['/about/contact', 'Contact'],
 ];
 const offlineServer = { alias: 'universum', name: 'Example server', status: 'offline', tabs: ['items', 'players'] };
@@ -92,6 +93,20 @@ test('Home community information lives on About and the Terms link to Copyright 
   await expect(page).toHaveURL(/\/about\/contact$/);
 });
 
+test('WYRD Games says Capycraft is not for profit and donations are not tax-deductible', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ status: 503 }));
+  await page.goto('/about');
+  await aboutNav(page).getByRole('link', { name: 'WYRD Games', exact: true }).click();
+  await expect(page).toHaveURL(/\/about\/wyrd-games$/);
+  const article = page.getByRole('article');
+  await expect(article).toHaveAttribute('lang', 'en');
+  await expect(article.getByText(/Capycraft is operated by WYRD Corporation as a not-for-profit\./)).toBeVisible();
+  await expect(article.getByText('All proceeds go back into the project:')).toBeVisible();
+  await expect(article.getByText(/donations are not tax-deductible/)).toBeVisible();
+  await article.getByRole('link', { name: 'Contact page' }).click();
+  await expect(page).toHaveURL(/\/about\/contact$/);
+});
+
 for (const [colorScheme, language, label] of [['dark', 'de', 'Über uns'], ['light', 'uk', 'Про нас']]) {
   test(`About fits at desktop and mobile widths with a ${colorScheme} system preference`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
@@ -101,7 +116,7 @@ for (const [colorScheme, language, label] of [['dark', 'de', 'Über uns'], ['lig
     const navigation = page.getByRole('navigation', { name: label, exact: true });
     const header = page.locator('.scene-header-navigation');
     const serverPicker = header.getByRole('button', { name: /Example server/ });
-    await expect(navigation.getByRole('link')).toHaveCount(6);
+    await expect(navigation.getByRole('link')).toHaveCount(7);
     await expect(navigation.getByRole('link', { name: language === 'de' ? 'Lizenzen' : 'Ліцензії', exact: true }))
       .toBeVisible();
     await expect(serverPicker).toBeVisible();

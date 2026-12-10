@@ -9,6 +9,7 @@ import { copyrightPolicy } from './copyrightPolicy';
 import { TermsOfService } from './TermsOfService';
 import { PrivacyPolicy } from './PrivacyPolicy';
 import { ModLicensesPage } from './ModLicensesPage';
+import { WyrdGames } from './WyrdGames';
 import { privacyPolicyTitle } from './interimPrivacyNotice';
 import { publicLegalConfig } from '../../.local-artifacts/legal-public.mts';
 import './about.css';
@@ -66,6 +67,7 @@ export function AboutPage({ section }: { section: AboutSection }) {
           {section === 'terms' && <TermsOfService />}
           {section === 'privacy' && <PrivacyPolicy policy={publicLegalConfig.privacyPolicy} />}
           {section === 'licenses' && <ModLicensesPage />}
+          {section === 'wyrd-games' && <WyrdGames />}
           {section === 'contact' && <>
             <p>{aboutText.contactInstructions}</p>
             <p>{aboutText.supportNotice}</p>
