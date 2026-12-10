@@ -93,14 +93,14 @@ test('Home community information lives on About and the Terms link to Copyright 
   await expect(page).toHaveURL(/\/about\/contact$/);
 });
 
-test('WYRD Games explains the not-for-profit operation and non-deductible donations', async ({ page }) => {
+test('WYRD Games says Capycraft is not for profit and donations are not tax-deductible', async ({ page }) => {
   await page.route('**/api/**', route => route.fulfill({ status: 503 }));
   await page.goto('/about');
   await aboutNav(page).getByRole('link', { name: 'WYRD Games', exact: true }).click();
   await expect(page).toHaveURL(/\/about\/wyrd-games$/);
   const article = page.getByRole('article');
   await expect(article).toHaveAttribute('lang', 'en');
-  await expect(article.getByText(/operated by WYRD Corporation as a not-for-profit division/)).toBeVisible();
+  await expect(article.getByText(/Capycraft is operated by WYRD Corporation as a not-for-profit\./)).toBeVisible();
   await expect(article.getByText('All proceeds go back into the project:')).toBeVisible();
   await expect(article.getByText(/donations are not tax-deductible/)).toBeVisible();
   await article.getByRole('link', { name: 'Contact page' }).click();

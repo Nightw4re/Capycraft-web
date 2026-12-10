@@ -44,7 +44,7 @@ The [About routes](../src/about/aboutRoutes.ts) are public and remain available 
 
 Licences groups declared mod licenses by game instance. The list is empty until Capycraft has [a license snapshot](webcraft-instances.md#mod-licenses).
 
-The [WYRD Games page](../src/about/WyrdGames.tsx) explains that WYRD Corporation operates Capycraft and WYRD Games as a not-for-profit division, that all proceeds go back into hosting, development, and the community, and that donations are not tax-deductible because WYRD Corporation is not a 501(c)(3) organization. Its body appears in English; the navigation title is the same in every locale.
+The [WYRD Games page](../src/about/WyrdGames.tsx) explains that WYRD Corporation operates Capycraft as a not-for-profit, that all proceeds go back into hosting, development, and the community, and that donations are not tax-deductible because WYRD Corporation is not a 501(c)(3) organization. Its body appears in English; the navigation title is the same in every locale.
 
 The Licences page also shows the [Klingon localization credits](localization-credits.md), independently of the mod license feed.
 

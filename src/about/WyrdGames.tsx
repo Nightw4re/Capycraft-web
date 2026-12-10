@@ -3,10 +3,10 @@ import { aboutSectionPath } from './aboutRoutes';
 
 export function WyrdGames() {
   return <article lang="en" aria-labelledby="about-page-title">
-    <p>Capycraft and WYRD Games are operated by WYRD Corporation as a not-for-profit division. We run the servers, the website, and the community because we enjoy building them together, not to make money.</p>
+    <p>Capycraft is operated by WYRD Corporation as a not-for-profit. We run the servers, the website, and the community because we enjoy building them together, not to make money.</p>
     <section>
       <h2>Not operated for profit</h2>
-      <p>WYRD Games does not operate for profit. Nobody draws a profit from Capycraft, and there are no paid in-game perks or advantages.</p>
+      <p>Capycraft does not operate for profit. Nobody draws a profit from Capycraft, and there are no paid in-game perks or advantages.</p>
     </section>
     <section>
       <h2>Where the money goes</h2>
@@ -20,7 +20,7 @@ export function WyrdGames() {
     <section>
       <h2>Donations</h2>
       <p>Donations are voluntary and help cover the monthly server cost shown on the{' '}
-        <a href="/" onClick={followPageLink}>home page</a>. WYRD Games operates under WYRD Corporation, which is not a 501(c)(3) charitable organization, so donations are not tax-deductible.</p>
+        <a href="/" onClick={followPageLink}>home page</a>. Capycraft operates under WYRD Corporation, which is not a 501(c)(3) charitable organization, so donations are not tax-deductible.</p>
     </section>
     <section>
       <h2>Questions</h2>
