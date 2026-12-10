@@ -1,5 +1,5 @@
 export const aboutPath = '/about';
-export const aboutSections = ['overview', 'terms', 'privacy', 'copyright', 'licenses', 'contact'] as const;
+export const aboutSections = ['overview', 'terms', 'privacy', 'copyright', 'licenses', 'wyrd-games', 'contact'] as const;
 export type AboutSection = typeof aboutSections[number];
 
 export function aboutSectionPath(section: AboutSection) {
