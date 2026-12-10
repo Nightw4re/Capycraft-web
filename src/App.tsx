@@ -51,9 +51,10 @@ export function App({ animate = true }: { animate?: boolean }) {
   const [url, setUrl] = usePageLocation(panels, isKnownServer);
   const [rememberedServer, setRememberedServer] = useState(readServerSelection);
   const requestedRoute = routeFromUrl(url, isKnownServer);
-  // A server with only ping data has an overview and no sections.
+  // Ping-only servers can show the Players fallback without exposing WebCraft sections.
   const isPingServer = (alias?: string) => servers.some(server => server.alias === alias && server.source === 'ping');
-  const route: Route = requestedRoute.page !== 'home' && 'server' in requestedRoute && isPingServer(requestedRoute.server)
+  const route: Route = requestedRoute.page !== 'home' && requestedRoute.page !== 'players'
+    && 'server' in requestedRoute && isPingServer(requestedRoute.server)
     ? { page: 'notFound' } : requestedRoute;
   const { page } = route;
   const routeServer = 'server' in route ? route.server : undefined;
@@ -62,7 +63,7 @@ export function App({ animate = true }: { animate?: boolean }) {
   const contentServer = page === 'about' || page === 'notFound' || isPingServer(activeServer) ? undefined : activeServer;
   const catalogUpdate = useLiveCatalog(contentServer);
   const params = new URL(url, window.location.origin).searchParams;
-  const playerName = routeServer && profileName(page, params);
+  const playerName = routeServer && !isPingServer(routeServer) ? profileName(page, params) : undefined;
   const requestedTab = page === 'players' ? params.get('tab') : 'achievements';
   const serverTabs = servers.find(server => server.alias === routeServer)?.tabs;
   const profileTabs: PlayerProfileTab[] = ['inventory'];

@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('Players keeps the selected server URL when the roster is unavailable', async ({ page }) => {
-  const listed = [...servers, { alias: 'evo2', name: 'FTB Evolution 2', status: 'offline', tabs: ['items'] }];
+  const listed = [...servers, { alias: 'evo2', name: 'FTB Evolution 2', status: 'offline', source: 'ping', tabs: [] }];
   await page.route('**/api/servers', route => route.fulfill({ json: { servers: listed } }));
   await page.routeWebSocket('**/api/live', socket => socket.onMessage(message => {
     if (JSON.parse(message).directory === 'subscribe') socket.send(JSON.stringify({ type: 'servers', servers: listed }));
