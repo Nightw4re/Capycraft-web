@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
+import { paymentMethods, paypalExampleFees, revolutLogoPath, type DonationSummary } from '../src/donations.mts';
+
+export type { DonationSummary } from '../src/donations.mts';
 
 export const donationsPath = '/api/donations';
 
@@ -23,36 +26,16 @@ type DonationFile = {
   currency?: unknown;
   costLabel?: unknown;
   donateUrl?: unknown;
+  payments?: unknown;
+  paypalExampleFees?: unknown;
+  revolutLogo?: unknown;
   received?: unknown;
-};
-
-export type DonationSummary = {
-  month: string;
-  monthlyCost: number;
-  currency: string;
-  costLabel: string;
-  received: number;
-  carriedOver: number;
-  covered: number;
-  donateUrl: string | null;
 };
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 function money(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : 0;
-}
-
-function safeDonateUrl(value: unknown): string | null {
-  if (typeof value !== 'string' || !value.trim()) return null;
-  try {
-    const url = new URL(value.trim());
-    const host = url.hostname.toLowerCase();
-    const allowed = host === 'paypal.me' || host === 'www.paypal.me' || host === 'paypal.com' || host.endsWith('.paypal.com');
-    return url.protocol === 'https:' && allowed && !url.username && !url.password ? url.href : null;
-  } catch {
-    return null;
-  }
 }
 
 export function currentMonth(now = new Date()): string {
@@ -70,6 +53,7 @@ export function summarizeDonations(file: DonationFile, month = currentMonth()): 
   credit = Math.round(credit * 100) / 100;
 
   const thisMonth = money(received[month]);
+  const payments = paymentMethods(file.payments, file.donateUrl);
   return {
     month,
     monthlyCost,
@@ -78,7 +62,10 @@ export function summarizeDonations(file: DonationFile, month = currentMonth()): 
     received: thisMonth,
     carriedOver: credit,
     covered: Math.round((thisMonth + credit) * 100) / 100,
-    donateUrl: safeDonateUrl(file.donateUrl),
+    donateUrl: payments.paypal,
+    payments,
+    paypalExampleFeeCents: payments.paypal ? paypalExampleFees(file.paypalExampleFees) : undefined,
+    revolutLogo: revolutLogoPath(file.revolutLogo),
   };
 }
 

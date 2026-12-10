@@ -1,3 +1,4 @@
+import { Checkbox } from '../layout/SelectionInput';
 import { useEffect, useState } from 'react';
 import { usePreferences } from '../PreferencesProvider';
 import '../notifications/notifications.css';
@@ -28,7 +29,7 @@ export function CatalogLanguageNotice({ active }: { active: boolean }) {
       <p role="status">{text.itemCatalogLanguage}</p>
       <button type="button" aria-label={text.close} onClick={() => setStatus('closed')}>×</button>
       <label>
-        <input type="checkbox" checked={hiddenOnReload} onChange={event => {
+        <Checkbox checked={hiddenOnReload} onChange={event => {
           const checked = event.target.checked;
           setHiddenOnReload(checked);
           try {

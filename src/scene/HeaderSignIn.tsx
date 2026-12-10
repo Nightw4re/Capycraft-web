@@ -1,68 +1,50 @@
-import { useCallback, useEffect, useId, useState } from 'react';
-import { accountPath } from '../auth/account.mts';
-import { MinecraftAccountDialog, minecraftAccountTitle } from '../auth/MinecraftAccountDialog';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { accountRequest, type Account } from '../auth/account.mts';
+import { MinecraftAccountDialog } from '../auth/MinecraftAccountDialog';
 import { useAccountAuth } from '../auth/accountAuth';
 import { signInAgeText } from '../auth/SignInAgeDialog';
+import { AccountIcon } from '../auth/AccountIcon';
+import { ProfileAvatar } from '../auth/ProfileAvatar';
+import { siteUpdates } from '../locales/siteUpdates';
 import { usePreferences } from '../PreferencesProvider';
-import { refreshSupporters, YuzuIcon } from '../layout/YuzuBadge';
+import { YuzuIcon } from '../layout/YuzuBadge';
 import { useHeaderDisclosure } from './useHeaderDisclosure';
 
-function AccountAvatar({ name, src }: { name?: string; src?: string }) {
-  const [failed, setFailed] = useState(false);
-  const initials = name?.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
-  return <span className="header-account-avatar" aria-hidden="true">
-    {src && !failed ? <img src={src} alt="" width={24} height={24} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-      : initials || <span className="header-sign-in-icon"><span /></span>}
-  </span>;
-}
-
-type SupporterState = { yuzu: boolean; showInThanks: boolean };
-
-/** Yuzu Club status for the signed-in account, from GET /api/account. */
-function useSupporterStatus(sessionId: string | undefined, getToken: (() => Promise<string | null>) | undefined) {
-  const [state, setState] = useState<SupporterState>();
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+function useCapycraftAccount(sessionId: string | undefined, getToken: (() => Promise<string | null>) | undefined) {
+  const [state, setState] = useState<{ sessionId: string; account?: Account; loadedAt?: number; error?: 'signIn' | 'loadUnavailable' }>();
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const updated = useRef(0);
 
   useEffect(() => {
-    setState(undefined);
     if (!sessionId || !getToken) return;
     const abort = new AbortController();
+    const revision = updated.current;
+    const isCurrent = () => !abort.signal.aborted && revision === updated.current;
     void (async () => {
-      const token = await getToken().catch(() => null);
-      if (!token || abort.signal.aborted) return;
-      const response = await fetch(accountPath, { headers: { Authorization: `Bearer ${token}` }, signal: abort.signal }).catch(() => null);
-      const data = response?.ok ? await response.json().catch(() => null) : null;
-      if (!abort.signal.aborted && typeof data?.yuzu === 'boolean') {
-        setState({ yuzu: data.yuzu, showInThanks: data.showInThanks === true });
+      try {
+        const response = await accountRequest(getToken, abort.signal);
+        const account: Account | undefined = response.ok ? await response.json() : undefined;
+        if (isCurrent()) setState({ sessionId, account, loadedAt: account ? Date.now() : undefined,
+          error: account ? undefined : response.status === 401 ? 'signIn' : 'loadUnavailable' });
+      } catch {
+        if (isCurrent()) setState({ sessionId, error: 'loadUnavailable' });
       }
     })();
     return () => abort.abort();
-  }, [sessionId, getToken]);
+  }, [sessionId, getToken, loadAttempt]);
 
-  const setShowInThanks = useCallback(async (show: boolean) => {
-    if (!getToken) return;
-    setSaving(true);
-    setFailed(false);
-    try {
-      const token = await getToken();
-      const response = token && await fetch(accountPath, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ showInThanks: show }),
-      });
-      const data = response && response.ok ? await response.json() : null;
-      if (typeof data?.yuzu !== 'boolean') throw new Error('update failed');
-      setState({ yuzu: data.yuzu, showInThanks: data.showInThanks === true });
-      refreshSupporters();
-    } catch {
-      setFailed(true);
-    } finally {
-      setSaving(false);
-    }
-  }, [getToken]);
-
-  return { state, saving, failed, setShowInThanks };
+  return {
+    current: state?.sessionId === sessionId ? state : undefined,
+    update(change: (account: Account) => Account) {
+      updated.current++;
+      setState(current => current?.sessionId === sessionId && current?.account
+        ? { ...current, account: change(current.account) } : current);
+    },
+    retry() {
+      setState(current => current?.account ? current : undefined);
+      setLoadAttempt(value => value + 1);
+    },
+  };
 }
 
 export function HeaderSignIn() {
@@ -70,15 +52,20 @@ export function HeaderSignIn() {
   const { text, language } = usePreferences();
   const [dialogSession, setDialogSession] = useState<string>();
   const auth = useAccountAuth();
-  const supporter = useSupporterStatus(auth.signedIn ? auth.sessionId : undefined, auth.getToken);
-  const yuzu = auth.signedIn && supporter.state?.yuzu === true;
+  const copy = siteUpdates(language);
+  const profile = useCapycraftAccount(auth.signedIn ? auth.sessionId : undefined, auth.getToken);
+  const account = profile.current?.account;
+  const yuzu = auth.signedIn && (account?.yuzu === true || auth.demoYuzuMember === true);
   const { open, setOpen, root, trigger, closeAndFocus, onBlur, onKeyDown } = useHeaderDisclosure();
   const loading = auth.busy || auth.status === 'initializing';
   const canSignIn = auth.status === 'ready' && !auth.signedIn;
   const remembered = canSignIn && auth.hideAgeDialog;
   const ageText = signInAgeText(language);
   const signInLabel = remembered ? ageText.signIn : text.signIn;
-  const accountName = auth.accountName || text.signIn;
+  const minecraftName = account?.profile === 'minecraft' ? account.minecraftName : undefined;
+  const accountName = minecraftName || auth.accountName || copy.manageCapycraft;
+  const avatar: ReactNode = <ProfileAvatar minecraft={!!minecraftName} name={minecraftName ?? auth.accountName ?? ''}
+    src={auth.avatarUrl} loading="eager" />;
   const errors = {
     signInFailed: text.signInFailed,
     signOutFailed: text.signOutFailed,
@@ -112,7 +99,7 @@ export function HeaderSignIn() {
         className="header-sign-in-trigger"
         type="button"
         ref={trigger}
-        aria-label={canSignIn ? signInLabel : undefined}
+        aria-label={auth.signedIn ? accountName : canSignIn ? signInLabel : undefined}
         aria-haspopup={canSignIn ? 'dialog' : undefined}
         aria-expanded={!canSignIn || open ? open : undefined}
         aria-controls={open ? id : undefined}
@@ -123,46 +110,39 @@ export function HeaderSignIn() {
       >
         {auth.signedIn
           ? <span className="header-account-avatar-wrap">
-            <AccountAvatar key={auth.avatarUrl} name={auth.accountName} src={auth.avatarUrl} />
+            {avatar}
             {yuzu && <YuzuIcon className="yuzu-avatar-badge" />}
           </span>
           : <span className="header-sign-in-icon" aria-hidden="true"><span /></span>}
-        <span className="header-sign-in-label">{auth.signedIn ? accountName : signInLabel}</span>
+        {auth.signedIn ? <span className="header-picker-arrow" aria-hidden="true" />
+          : <span className="header-sign-in-label">{signInLabel}</span>}
       </button>
       {remembered && <button type="button" className="header-age-reset" title={ageText.reset} aria-label={ageText.reset}
         onClick={() => { auth.resetAgePreference?.(); trigger.current?.focus(); }}>↺</button>}
       {open && (auth.signedIn ? (
         <div className="header-sign-in-hint header-popup header-account-menu" id={id}>
-          <p className="header-account-name">{accountName}</p>
+          <div className="header-account-profile">{avatar}<strong>{accountName}</strong></div>
           {yuzu && <p className="header-account-yuzu"><YuzuIcon />{text.yuzuMember}</p>}
-          {supporter.failed && <p className="header-account-error" role="status">{text.thanksUpdateFailed}</p>}
           {auth.error && <p className="header-account-error" role="status">{hint}</p>}
           <div className="header-account-actions">
             {auth.manageAccount && <button type="button" className="header-sign-out" onClick={() => {
               closeAndFocus();
               auth.manageAccount?.open();
-            }}>{auth.manageAccount.label}</button>}
+            }}><AccountIcon name="clerk" />{copy.manageClerk}</button>}
             {auth.sessionId && <button type="button" className="header-sign-out" onClick={() => {
               closeAndFocus();
+              if (profile.current?.loadedAt && Date.now() - profile.current.loadedAt >= 60_000) profile.retry();
               setDialogSession(auth.sessionId);
-            }}>{minecraftAccountTitle(language)}</button>}
-            {yuzu && <button type="button" className="header-sign-out" disabled={supporter.saving}
-              aria-pressed={supporter.state?.showInThanks}
-              onClick={() => void supporter.setShowInThanks(!supporter.state?.showInThanks)}>
-              {supporter.state?.showInThanks ? text.thanksHide : text.thanksShow}
-            </button>}
-            {auth.hideAgeDialog && <button type="button" className="header-sign-out" onClick={() => {
-              auth.resetAgePreference?.();
-              closeAndFocus();
-            }}>{ageText.reset}</button>}
-            <button type="button" className="header-sign-out" onClick={onSignOut}>{text.signOut}</button>
+            }}><AccountIcon name="capycraft" />{copy.manageCapycraft}</button>}
+            <button type="button" className="header-sign-out" onClick={onSignOut}><AccountIcon name="logout" />{text.signOut}</button>
           </div>
         </div>
       ) : (
         <p className="header-sign-in-hint header-popup" id={id} role="status">{hint}</p>
       ))}
       {auth.signedIn && auth.sessionId && auth.getToken && dialogSession === auth.sessionId && (
-        <MinecraftAccountDialog key={auth.sessionId} getToken={auth.getToken} close={() => setDialogSession(undefined)} />
+        <MinecraftAccountDialog key={auth.sessionId} getToken={auth.getToken} close={() => setDialogSession(undefined)}
+          account={account} onUpdate={profile.update} loadError={profile.current?.error} reload={profile.retry} />
       )}
     </div>
   );

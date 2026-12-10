@@ -411,12 +411,12 @@
   gap: 0.5rem;
 }
 
-:is(.item-pagination, .item-recipe-tab-arrow) svg {
+.item-pagination svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;
 }
 
-:is(.item-pagination [data-previous], .item-recipe-tab-arrow[data-previous]) svg {
+.item-pagination [data-previous] svg {
   rotate: 180deg;
 }
 
@@ -1048,55 +1048,13 @@
   justify-self: end;
 }
 
-.item-recipe-tab-bar {
-  display: flex;
-  align-items: stretch;
-  gap: 0.25rem;
+.item-recipe-navigation > .item-recipe-tab-bar {
   margin-inline-start: calc(var(--item-recipe-station-width) + var(--item-recipe-column-gap));
-  padding-block: 0.25rem;
-}
-
-.item-recipe-tabs {
-  display: flex;
-  flex: 1 1 auto;
-  gap: 0.25rem;
-  min-inline-size: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  scroll-snap-type: x proximity;
-}
-
-.item-recipe-tabs .item-action {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex: none;
-  max-inline-size: 100%;
-  scroll-snap-align: start;
-  white-space: nowrap;
-}
-
-.item-recipe-tab-label {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.item-recipe-tab-arrow {
-  display: grid;
-  place-items: center;
-  flex: 0 0 2rem;
-  padding-inline: 0;
 }
 
 .item-recipe-tabs .item-icon {
   inline-size: 1.75rem;
   block-size: 1.75rem;
-}
-
-.item-recipe-tabs [aria-selected="true"] {
-  border-color: var(--panel-accent);
-  background: var(--button-hover);
 }
 
 .item-recipe-tab-panel {

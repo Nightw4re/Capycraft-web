@@ -8,7 +8,7 @@ import type { ProgressResult } from './playerProgressResult.mts';
 
 export function createAchievements(instances: ReadonlyMap<string, Instance>, getNames: (server: string) => Promise<string[]>,
   cache?: ReturnType<typeof createProgressCache>, canRead = (_server: string, _player: string) => true) {
-  async function load(server: string, player: string | null, progressView: boolean): Promise<ProgressResult> {
+  async function load(server: string, player: string | null, progressView: boolean, usePlayerCache = true): Promise<ProgressResult> {
     const fail = (status: number, error: string) => ({ status, error });
     const instance = instances.get(server);
     const webcraft = instance?.webcraft;
@@ -27,7 +27,7 @@ export function createAchievements(instances: ReadonlyMap<string, Instance>, get
       const compact = progressView && knownPlayer !== undefined;
       // Check older catalogs more often so new server layout data becomes visible after an upgrade.
       const saved = player === null ? await cache?.(server, 'achievements-catalog-v3', null)
-        : compact ? await cache?.(server, 'achievements', knownPlayer ?? null) : undefined;
+        : compact && usePlayerCache ? await cache?.(server, 'achievements', knownPlayer ?? null) : undefined;
       const legacy = player === null ? await cache?.(server, 'achievements-catalog-v2', null, 60_000) : undefined;
       const fresh = saved?.fresh ?? legacy?.fresh;
       if (fresh) return { body: fresh };
@@ -89,5 +89,8 @@ export function createAchievements(instances: ReadonlyMap<string, Instance>, get
     return 'error' in result ? fail(result.status, result.error) : response.end(result.body);
   }
 
-  return Object.assign(serve, { getProgress: (server: string, player: string) => load(server, player, true) });
+  return Object.assign(serve, {
+    getProgress: (server: string, player: string) => load(server, player, true),
+    getLeaderboardProgress: (server: string, player: string) => load(server, player, true, false),
+  });
 }

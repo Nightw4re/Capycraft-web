@@ -3,12 +3,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 import { createClerkClient } from '@clerk/backend';
-import { linkCodePattern, type MinecraftLink } from '../src/auth/account.mts';
+import { linkCodePattern, minecraftUsernamePattern, type MinecraftIdentity, type MinecraftLink } from '../src/auth/account.mts';
 import { readPrivacyFields } from '../src/auth/playerPrivacy.mts';
 import { isServerAlias } from '../src/minecraftServers.mjs';
 import { webcraftToken, type Instance } from './instances.mts';
 import { uuidPattern } from './playerRoster.mts';
 import { createPlayerPrivacy } from './playerPrivacy.mts';
+import { createAccountLinks } from './accountLinks.mts';
+import { migrateAccountLinks } from './accountLinkSchema.mts';
 
 const redeemPath = '/api/v1/internal/account-links/redeem';
 const attemptLifetime = 10 * 60_000;
@@ -87,6 +89,7 @@ function redemptionRateLimit() {
 type SupporterAccounts = {
   status(userId: string): Promise<{ yuzu: boolean; showInThanks: boolean }>;
   setShowInThanks(userId: string, show: boolean): void;
+  invalidate?(): void;
 };
 
 export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<string, Instance>,
@@ -105,15 +108,6 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       clerk_user_id TEXT PRIMARY KEY,
       created_at INTEGER NOT NULL
     ) STRICT;
-    CREATE TABLE IF NOT EXISTS minecraft_account_links (
-      clerk_user_id TEXT NOT NULL REFERENCES capycraft_accounts(clerk_user_id),
-      server TEXT NOT NULL,
-      uuid TEXT NOT NULL,
-      name TEXT NOT NULL,
-      attempt_id TEXT NOT NULL,
-      PRIMARY KEY (clerk_user_id, server),
-      UNIQUE (server, uuid)
-    ) STRICT;
     CREATE TABLE IF NOT EXISTS minecraft_link_attempts (
       clerk_user_id TEXT NOT NULL REFERENCES capycraft_accounts(clerk_user_id),
       server TEXT NOT NULL,
@@ -124,16 +118,72 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
     ) STRICT;
     CREATE INDEX IF NOT EXISTS minecraft_link_attempt_expiry ON minecraft_link_attempts (expires_at);
   `);
+  migrateAccountLinks(database);
+  const trusted = [...instances.values()].filter(({alias, webcraft}) =>
+    destinations.has(alias) || webcraft?.accountRoster && webcraftToken(webcraft.tokenEnv)).map(({alias}) => alias);
+  const matches = createAccountLinks(database, trusted);
+  const configuredServers = [...instances.values()].map(({alias}) => alias);
+  const instanceNames = Object.fromEntries([...instances.values()].flatMap(({ alias, name }) => name ? [[alias, name]] : []));
   const createAccount = database.prepare('INSERT INTO capycraft_accounts VALUES (?, ?) ON CONFLICT DO NOTHING');
-  const listLinks = database.prepare('SELECT server, uuid, name FROM minecraft_account_links WHERE clerk_user_id = ? ORDER BY server');
-  const getLink = database.prepare('SELECT uuid, name, attempt_id FROM minecraft_account_links WHERE clerk_user_id = ? AND server = ?');
-  const saveLink = database.prepare('INSERT INTO minecraft_account_links VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
+  const listLinks = database.prepare('SELECT server, uuid, name FROM minecraft_account_links WHERE clerk_user_id = ? ORDER BY server, uuid');
+  const profileLinks = database.prepare(`SELECT server, uuid, name FROM minecraft_public_identity_links WHERE clerk_user_id = ?
+    ORDER BY attempt_id = '', server, uuid`);
+  const findLinkedName = database.prepare('SELECT 1 FROM minecraft_public_identity_links WHERE name = ? COLLATE NOCASE LIMIT 1');
+  const getLink = database.prepare('SELECT uuid, name, attempt_id FROM minecraft_account_links WHERE clerk_user_id = ? AND server = ? AND uuid = ?');
+  const receiptLink = database.prepare('SELECT uuid, name FROM minecraft_account_links WHERE clerk_user_id = ? AND server = ? AND attempt_id = ?');
+  const saveLink = database.prepare(`INSERT INTO minecraft_account_links VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(clerk_user_id, server, uuid) DO UPDATE SET name = excluded.name, attempt_id = excluded.attempt_id`);
+  const ownsIdentity = database.prepare('SELECT 1 FROM minecraft_account_links WHERE clerk_user_id = ? AND uuid = ?');
+  const otherOwner = database.prepare('SELECT 1 FROM minecraft_account_links WHERE uuid = ? AND clerk_user_id <> ? LIMIT 1');
   const cleanAttempts = database.prepare('DELETE FROM minecraft_link_attempts WHERE expires_at <= ?');
   const createAttempt = database.prepare('INSERT INTO minecraft_link_attempts VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
   const getAttempt = database.prepare('SELECT attempt_id FROM minecraft_link_attempts WHERE clerk_user_id = ? AND server = ? AND code_digest = ?');
   const rateLimit = redemptionRateLimit();
   cleanAttempts.run(Date.now());
   const privacy = createPlayerPrivacy(database);
+  const getChoices = database.prepare('SELECT profile_uuid, showcase_uuid FROM minecraft_identity_choices WHERE clerk_user_id = ?');
+  const setChoice = (column: 'profile_uuid' | 'showcase_uuid') => database.prepare(`
+    INSERT INTO minecraft_identity_choices (clerk_user_id, ${column}) VALUES (?, ?)
+    ON CONFLICT(clerk_user_id) DO UPDATE SET ${column} = excluded.${column}`);
+  const setProfileChoice = setChoice('profile_uuid');
+  const setShowcaseChoice = setChoice('showcase_uuid');
+  const deleteLinks = database.prepare('DELETE FROM minecraft_account_links WHERE clerk_user_id = ? AND uuid = ? RETURNING server');
+  const deletePending = database.prepare('DELETE FROM minecraft_instance_preferences WHERE clerk_user_id = ? AND uuid = ?');
+  const deleteAttempts = database.prepare(`DELETE FROM minecraft_link_attempts AS attempt WHERE clerk_user_id = ?
+    AND NOT EXISTS (SELECT 1 FROM minecraft_account_links l WHERE l.attempt_id = attempt.attempt_id)`);
+  const eligible = (userId: string) => profileLinks.all(userId)
+    .filter(({ name, uuid }) => typeof name === 'string' && minecraftUsernamePattern.test(name) && !otherOwner.get(uuid, userId));
+  const chosenProfile = (userId: string) => {
+    const uuid = getChoices.get(userId)?.profile_uuid;
+    const rows = eligible(userId);
+    return uuid ? rows.find(row => row.uuid === uuid) : rows[0];
+  };
+  const parseUuid = (value: unknown) => typeof value === 'string' && uuidPattern.test(value) ? value.toLowerCase() : undefined;
+  const scopedIdentity = (userId: string, value: unknown, links: ReturnType<typeof listLinks.all>) => {
+    if (value !== undefined) {
+      const uuid = parseUuid(value);
+      return uuid && ownsIdentity.get(userId, uuid) && !otherOwner.get(uuid, userId) ? uuid : undefined;
+    }
+    const owned = new Set(links.map(link => String(link.uuid)));
+    const uuid = owned.size === 1 ? [...owned][0] : undefined;
+    return uuid && !otherOwner.get(uuid, userId) ? uuid : undefined;
+  };
+
+  function syncLinks(notify = true) {
+    const changed = matches.sync();
+    if (changed.length) supporters?.invalidate?.();
+    if (notify) for (const server of new Set(changed)) onPrivacyChange(server);
+  }
+  syncLinks(false);
+  const legacyProfiles = database.prepare(`SELECT clerk_user_id FROM capycraft_account_preferences
+    WHERE profile = 'minecraft' AND NOT EXISTS (
+      SELECT 1 FROM minecraft_identity_choices c WHERE c.clerk_user_id = capycraft_account_preferences.clerk_user_id
+        AND c.profile_uuid IS NOT NULL)`);
+  for (const { clerk_user_id } of legacyProfiles.all()) {
+    const userId = String(clerk_user_id);
+    const selected = chosenProfile(userId);
+    if (selected) setProfileChoice.run(userId, selected.uuid);
+  }
 
   async function serveAccount(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Cache-Control', 'no-store');
@@ -176,9 +226,31 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
         const links = listLinks.all(userId).map(row => {
           const link = { server: String(row.server), uuid: String(row.uuid), name: String(row.name) };
           const hidden = privacy.getHidden(link.server, link.uuid);
-          return hidden.length ? { ...link, hidden } : link;
+            return hidden.length ? { ...link, hidden } : link;
         });
-        return send(200, { servers: [...destinations.keys()].sort(), links, ...supporter });
+        const available = eligible(userId);
+        const chosen = chosenProfile(userId);
+        const choices = getChoices.get(userId);
+        const preferences = privacy.preferences(userId);
+        const identities: MinecraftIdentity[] = [...new Set(links.map(link => link.uuid))].map(uuid => {
+          const eligibleLinks = available.filter(row => row.uuid === uuid);
+          const canonical = eligibleLinks[0];
+          const linked = new Set(links.filter(link => link.uuid === uuid).map(link => link.server));
+          const recognized = new Set(eligibleLinks.map(row => row.server));
+          return {
+            uuid, name: String(canonical?.name ?? links.find(link => link.uuid === uuid)?.name ?? ''),
+            displayEligible: !!canonical, globalPrivacy: preferences.globalPrivacy,
+            instances: configuredServers.map(server => ({
+              server, recognized: recognized.has(server), hidden: privacy.forInstance(userId, uuid, server, linked.has(server)),
+            })),
+          };
+        });
+        return send(200, { servers: [...destinations.keys()].sort(), instances: configuredServers, links, identities,
+          instanceNames: Object.keys(instanceNames).length ? instanceNames : undefined,
+          ...supporter, ...preferences, minecraftName: chosen?.name,
+          profileUuid: preferences.profile === 'minecraft' ? chosen?.uuid : undefined,
+          showcaseUuid: choices?.showcase_uuid ?? undefined,
+        });
       }
       if (request.method === 'POST') {
         const delay = rateLimit(userId, request, now);
@@ -186,17 +258,85 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       }
       const body = await readJsonBody(request);
       if (request.method === 'PUT') {
+        if (body && typeof body === 'object' && 'profile' in body && Object.keys(body).every(key => key === 'profile' || key === 'uuid')) {
+          if (body.profile !== 'clerk' && body.profile !== 'minecraft') return fail(400, 'invalid_request');
+          const rows = eligible(userId);
+          const selected = 'uuid' in body ? rows.find(row => row.uuid === parseUuid(body.uuid)) : rows[0];
+          if (body.profile === 'minecraft' && !selected) return fail(404, 'player_not_found');
+          createAccount.run(userId, now);
+          privacy.setProfile(userId, body.profile);
+          setProfileChoice.run(userId, body.profile === 'minecraft' ? selected!.uuid : null);
+          supporters?.invalidate?.();
+          return send(200, { profile: body.profile, minecraftName: selected?.name,
+            profileUuid: body.profile === 'minecraft' ? selected?.uuid : undefined });
+        }
+        if (body && typeof body === 'object' && 'showcaseUuid' in body && Object.keys(body).length === 1) {
+          const uuid = parseUuid(body.showcaseUuid);
+          if (body.showcaseUuid !== null && !eligible(userId).some(row => row.uuid === uuid)) return fail(404, 'player_not_found');
+          createAccount.run(userId, now);
+          setShowcaseChoice.run(userId, uuid ?? null);
+          supporters?.invalidate?.();
+          return send(200, { showcaseUuid: uuid ?? null });
+        }
+        if (body && typeof body === 'object' && 'globalPrivacy' in body && Object.keys(body).every(key => key === 'globalPrivacy' || key === 'uuid')) {
+          const global = body.globalPrivacy;
+          if (!global || typeof global !== 'object' || !Object.keys(global).length
+            || Object.keys(global).some(key => key !== 'enabled' && key !== 'hidden')
+            || ('enabled' in global && typeof global.enabled !== 'boolean')) return fail(400, 'invalid_request');
+          const links = listLinks.all(userId);
+          if ('uuid' in body ? !scopedIdentity(userId, body.uuid, links)
+            : !links.some(link => !otherOwner.get(link.uuid, userId))) return fail(404, 'player_not_found');
+          const recognized = new Set(links.map(link => String(link.server)));
+          const saved = privacy.preferences(userId).globalPrivacy;
+          const enabled = 'enabled' in global ? global.enabled === true : saved.enabled;
+          // On first activation, start with every restriction the player already selected.
+          const defaults = enabled && !privacy.hasGlobalSettings(userId) ? privacy.instanceRestrictions(userId) : saved.hidden;
+          const hidden = 'hidden' in global ? readPrivacyFields(global.hidden) : defaults;
+          if (!hidden) return fail(400, 'invalid_request');
+          privacy.setGlobal(userId, enabled, hidden);
+          for (const server of recognized) onPrivacyChange(server);
+          return send(200, { globalPrivacy: { enabled, hidden } });
+        }
         if (!body || typeof body !== 'object' || !('server' in body) || !isServerAlias(body.server)) {
           return fail(400, 'invalid_request');
         }
         const { server } = body;
         const hidden = 'hidden' in body ? readPrivacyFields(body.hidden) : undefined;
         if (!hidden) return fail(400, 'invalid_request');
-        const link = getLink.get(userId, server);
-        if (!link || !instances.has(server)) return fail(404, 'player_not_found');
-        privacy.setHidden(server, String(link.uuid), hidden);
+        const uuid = scopedIdentity(userId, 'uuid' in body ? body.uuid : undefined, listLinks.all(userId));
+        if (!uuid || !instances.has(server)) return fail(404, 'player_not_found');
+        privacy.setInstance(userId, uuid, server, hidden);
         onPrivacyChange(server);
         return send(200, { server, hidden });
+      }
+      if (body && typeof body === 'object' && 'unlink' in body && Object.keys(body).length === 1) {
+        const uuid = parseUuid(body.unlink);
+        if (!uuid) return fail(400, 'invalid_request');
+        database.exec('BEGIN IMMEDIATE');
+        let removed;
+        try {
+          removed = deleteLinks.all(userId, uuid);
+          if (removed.length) {
+            deletePending.run(userId, uuid);
+            // Invalidate pending verifications apart from receipts belonging to remaining identities.
+            deleteAttempts.run(userId);
+            const choices = getChoices.get(userId);
+            if (choices?.profile_uuid === uuid || (!choices?.profile_uuid && !chosenProfile(userId))) {
+              setProfileChoice.run(userId, null);
+              privacy.setProfile(userId, 'clerk');
+            }
+            if (choices?.showcase_uuid === uuid) setShowcaseChoice.run(userId, null);
+          }
+          database.exec('COMMIT');
+        } catch (error) {
+          database.exec('ROLLBACK');
+          throw error;
+        }
+        if (!removed.length) return fail(404, 'player_not_found');
+        syncLinks();
+        supporters?.invalidate?.();
+        for (const { server } of removed) onPrivacyChange(String(server));
+        return send(200, { unlinked: uuid });
       }
       const showInThanks = readThanksPreference(body);
       if (showInThanks !== null) {
@@ -214,11 +354,9 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       createAccount.run(userId, now);
       cleanAttempts.run(Date.now());
       const digest = createHmac('sha256', destination.token).update(code).digest('hex');
-      const existing = getLink.get(userId, server);
-      if (existing) {
-        if (getAttempt.get(userId, server, digest)?.attempt_id !== existing.attempt_id) return fail(409, 'already_linked');
-        return send(200, { server, uuid: existing.uuid, name: existing.name });
-      }
+      const previousAttempt = getAttempt.get(userId, server, digest)?.attempt_id;
+      const existing = typeof previousAttempt === 'string' ? receiptLink.get(userId, server, previousAttempt) : undefined;
+      if (existing) return send(200, { server, uuid: existing.uuid, name: existing.name });
 
       // Save the operation before contacting WebCraft so a restart can replay the same attempt.
       createAttempt.run(userId, server, digest, randomUUID(), Date.now() + attemptLifetime);
@@ -251,14 +389,35 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
         if (typeof result?.uuid !== 'string' || !uuidPattern.test(result.uuid) || typeof result.name !== 'string') {
           return fail(503, 'account_unavailable');
         }
-        linked = { server, uuid: result.uuid.toLowerCase(), name: result.name };
+        const uuid = result.uuid.toLowerCase();
+        const name = matches.canonicalName(server, uuid, result.name);
+        if (!name) return fail(503, 'account_unavailable');
+        linked = { server, uuid, name };
       } catch {
         return fail(503, 'webcraft_unavailable');
       }
-      saveLink.run(userId, server, linked.uuid, linked.name, attemptId);
-      const stored = getLink.get(userId, server);
-      if (stored?.uuid === linked.uuid) return send(200, { ...linked, name: stored.name });
-      return fail(409, stored ? 'already_linked' : 'minecraft_account_in_use');
+      // Check and save under a write transaction so separate API workers cannot claim the
+      // same authenticated Minecraft identity for different Capycraft accounts.
+      database.exec('BEGIN IMMEDIATE');
+      let stored;
+      try {
+        if (getAttempt.get(userId, server, digest)?.attempt_id === attemptId && !otherOwner.get(linked.uuid, userId)) {
+          saveLink.run(userId, server, linked.uuid, linked.name, attemptId);
+          stored = getLink.get(userId, server, linked.uuid);
+        }
+        database.exec('COMMIT');
+      } catch (error) {
+        database.exec('ROLLBACK');
+        throw error;
+      }
+      if (stored?.uuid === linked.uuid) {
+        syncLinks();
+        supporters?.invalidate?.();
+        onPrivacyChange(server);
+        const name = getLink.get(userId, server, linked.uuid)?.name ?? stored.name;
+        return send(200, { ...linked, name });
+      }
+      return fail(409, 'minecraft_account_in_use');
     } catch {
       // Upstream errors can contain request details. Return a generic failure without logging them.
       return fail(503, 'account_unavailable');
@@ -266,5 +425,5 @@ export function createAccountApi(database: DatabaseSync, instances: ReadonlyMap<
       request.resume();
     }
   }
-  return Object.assign(serveAccount, { privacy });
+  return Object.assign(serveAccount, { privacy, syncLinks, knowsSkin: (name: string) => !!findLinkedName.get(name) });
 }

@@ -10,7 +10,8 @@ export function setSignInAgePreference(hide: boolean) {
   try {
     if (hide) window.localStorage.setItem(signInAgePreferenceKey, '1');
     else window.localStorage.removeItem(signInAgePreferenceKey);
-  } catch { /* Keep asking if storage is unavailable. */ }
+    return true;
+  } catch { return false; }
 }
 
 export function markPendingSignIn(pending: boolean) {

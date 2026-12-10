@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type ServerResponse } from 'node:http';
 import { accountPath } from '../src/auth/account.mts';
@@ -193,6 +193,7 @@ async function syncPlayers() {
     }
   });
   await Promise.all([...histories, roster.sync()]);
+  serveAccount.syncLinks();
   onlinePlayers.refreshHistory();
   setTimeout(() => void syncPlayers(), pollIntervalMs).unref();
 }
@@ -229,7 +230,10 @@ const progressCache = createProgressCache(database, async server => {
 });
 const clerkConfig = clerkConfiguration();
 const supporters = createSupporters(database, clerkConfig?.clerk ?? null);
-const serveAccount = createAccountApi(database, instances, supporters, clerkConfig, server => onlinePlayers.refreshPrivacy(server));
+const serveAccount = createAccountApi(database, instances, supporters, clerkConfig, server => {
+  serveLeaderboard.invalidate(server);
+  onlinePlayers.refreshPrivacy(server);
+});
 const serveDonations = createDonations();
 const { privacy } = serveAccount;
 const serveAchievements = createAchievements(instances, roster.getNames, progressCache,
@@ -237,7 +241,7 @@ const serveAchievements = createAchievements(instances, roster.getNames, progres
 const serveQuests = createQuests(instances, roster.resolvePlayer, progressCache,
   (server, name) => !privacy.hasHidden(server, name, 'quests'));
 const serveLeaderboard = createLeaderboard(instances, roster.getNames,
-  { achievements: serveAchievements.getProgress, quests: serveQuests.getProgress },
+  { achievements: serveAchievements.getLeaderboardProgress, quests: serveQuests.getLeaderboardProgress },
   (server, name) => privacy.hasHidden(server, name));
 const modLicenses = createModLicenses(database, instances);
 const serveItemPage = createItemPages(catalogs.keys(), (server, path) => readCatalogResource(catalogs.get(server)!, path),
@@ -245,9 +249,7 @@ const serveItemPage = createItemPages(catalogs.keys(), (server, path) => readCat
 const searchItems = createServerItemSearch(catalogs);
 const recipeUses = createServerItemRecipeUses(catalogs);
 const hasLegacyPlayerFeed = feeds.some(feed => feed.server === defaultAlias);
-const directory = createServerDirectory(database, instances, () =>
-  hasLegacyPlayerFeed || existsSync(resolve(catalogDirectory, 'catalog.json')), catalogs,
-);
+const directory = createServerDirectory(database, instances, () => hasLegacyPlayerFeed, catalogs);
 const onlinePlayers = createOnlinePlayers(instances, playerStats, (server, name) => privacy.hasHidden(server, name, 'lastSeen'));
 const equipment = createLocalEquipment(database, process.env);
 
@@ -311,7 +313,7 @@ const api = createServer(async (request, response) => {
       const profile = params.get('profile') === '1';
       const knownName = () => findPlayerName.get(skin) || roster.knowsSkin(skin);
       const known = playerNamePattern.test(skin) && (online ? await onlinePlayers.lists(server!, skin)
-        : knownName() || profile && (playerStats.knowsName(skin) || onlinePlayers.listsAnywhere(skin)));
+        : knownName() || profile && (playerStats.knowsName(skin) || onlinePlayers.listsAnywhere(skin) || serveAccount.knowsSkin(skin)));
       if (!known) {
         response.writeHead(404).end(JSON.stringify({ error: 'player_not_found' }));
         return;
@@ -337,7 +339,7 @@ const api = createServer(async (request, response) => {
     response.writeHead(500).end(JSON.stringify({ error: 'player_list_unavailable' }));
   }
 });
-const live = attachLiveUpdates(api, directory.snapshot, catalogs, onlinePlayers);
+const live = attachLiveUpdates(api, directory.snapshot, catalogs, onlinePlayers, directory.refreshCatalogAccess);
 api.once('close', onlinePlayers.stop);
 api.once('close', equipment.start(instances, onlinePlayers.lists));
 api.listen(8787, '127.0.0.1', () => {

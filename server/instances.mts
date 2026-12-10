@@ -26,6 +26,7 @@ export type Instance = {
     onlinePlayersTransport?: 'http' | 'websocket';
     playerHistory: boolean;
     playerRoster?: boolean;
+    accountRoster?: boolean;
     achievements?: boolean;
     quests?: boolean;
     ponder?: boolean;
@@ -180,6 +181,10 @@ function parseInstance(folder: string, value: unknown, directory: string): Insta
   }
   const playerHistory = 'playerHistory' in value ? value.playerHistory : false;
   const playerRoster = 'playerRoster' in value ? value.playerRoster : false;
+  const accountRoster = 'accountRoster' in value ? value.accountRoster : false;
+  if (typeof accountRoster !== 'boolean' || (accountRoster && (playerRoster !== true || !tokenEnv))) {
+    throw new Error('accountRoster requires playerRoster and tokenEnv.');
+  }
   const achievements = 'achievements' in value ? value.achievements : false;
   const quests = 'quests' in value ? value.quests : false;
   const ponder = 'ponder' in value ? value.ponder : false;
@@ -207,7 +212,7 @@ function parseInstance(folder: string, value: unknown, directory: string): Insta
   return {
     ...storage, tabs,
     webcraft: { origin: url.origin, tokenEnv, accountLinks, info, status, directoryTransport, onlinePlayersTransport,
-      playerHistory, playerRoster, achievements, quests, ponder },
+      playerHistory, playerRoster, accountRoster, achievements, quests, ponder },
   };
 }
 

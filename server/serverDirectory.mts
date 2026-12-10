@@ -100,6 +100,8 @@ export function createServerDirectory(
   const save = database.prepare(`INSERT INTO webcraft_instances (alias, information, last_seen_at) VALUES (?, ?, ?)
     ON CONFLICT (alias) DO UPDATE SET information = excluded.information, last_seen_at = excluded.last_seen_at`);
   const snapshots = new Map<string, Snapshot>();
+  const publishedCatalogs = new Set<string>();
+  const detectedCatalogs = new Set<string>();
   for (const { alias } of instances.values()) {
     const saved = load.get(alias) as { information: string | null; last_seen_at: number } | undefined;
     const information = saved?.information ? JSON.parse(saved.information) as ServerInformation : undefined;
@@ -175,6 +177,7 @@ export function createServerDirectory(
   }
 
   function start(onChange: () => void) {
+    const catalogReady = Promise.all([...catalogs.keys()].map(refreshCatalogAccess));
     const polling: Instance[] = [];
     const stopSubscriptions: (() => void)[] = [];
     for (const instance of instances.values()) {
@@ -210,11 +213,13 @@ export function createServerDirectory(
           console.warn(`Could not refresh server information for ${instance.alias}.`, error);
         }
       }));
+      await catalogReady;
       if (stopped) return;
       onChange();
       timer = setTimeout(() => void pollAll(), pollInterval).unref();
     }
     if (polling.length) void pollAll();
+    else if (catalogs.size) void catalogReady.then(() => { if (!stopped) onChange(); });
 
     return () => {
       stopped = true;
@@ -223,26 +228,33 @@ export function createServerDirectory(
     };
   }
 
+  async function refreshCatalogAccess(alias: string) {
+    const root = catalogs.get(alias);
+    if (!root) return;
+    const manifest = await readFile(join(root, 'catalog.json'), 'utf8')
+      .then(text => fields(JSON.parse(text))).catch(() => undefined);
+    if (manifest) detectedCatalogs.add(alias);
+    else detectedCatalogs.delete(alias);
+    const previousPublication = (manifest?.state === 'importing' || manifest?.state === 'failed')
+      && typeof manifest.total === 'number' && manifest.total > 0;
+    if (manifest?.state === 'ready' || previousPublication) publishedCatalogs.add(alias);
+    else publishedCatalogs.delete(alias);
+  }
+
   async function snapshot() {
     // The legacy alias also reserves an import destination on a fresh installation.
     const visibleInstances = Array.from(instances.values())
-      .filter(instance => instance.webcraft || instance.ping || instance.inbox || hasLegacyServer())
+      .filter(instance => instance.webcraft || instance.ping || instance.inbox
+        || detectedCatalogs.has(instance.alias) || hasLegacyServer())
       .sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER));
-    const servers = await Promise.all(visibleInstances.map(async ({ alias, name, inbox, tabs: configuredTabs, webcraft, ping }): Promise<ServerSummary> => {
+    return visibleInstances.map(({ alias, name, inbox, tabs: configuredTabs, webcraft, ping }): ServerSummary => {
       const tabs = configuredTabs.filter(tab => tab !== 'ponder');
       const snapshot = snapshots.get(alias)!;
       if ((webcraft || inbox) && !snapshot.information) {
-        const catalog = catalogs.get(alias);
         const onlinePlayers = webcraft?.onlinePlayersTransport && tabs.includes('players');
         const achievements = webcraft?.achievements && tabs.includes('achievements');
         const quests = webcraft?.quests && tabs.includes('quests');
-        let items = false;
-        if (catalog && tabs.includes('items')) {
-          const manifest = await readFile(join(catalog, 'catalog.json'), 'utf8').then(text => fields(JSON.parse(text))).catch(() => undefined);
-          const hasPublishedItems = manifest && (manifest.state === 'importing' || manifest.state === 'failed')
-            && typeof manifest.total === 'number' && manifest.total > 0;
-          items = manifest?.state === 'ready' || !!hasPublishedItems;
-        }
+        const items = tabs.includes('items') && publishedCatalogs.has(alias);
         const availableTabs = { items, players: onlinePlayers, achievements, quests };
         return {
           alias, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt,
@@ -258,8 +270,7 @@ export function createServerDirectory(
         ...(ping && { source: 'ping', name: ping.name, address: ping.address, logo: information.logo ?? ping.icon }),
         ...(snapshot.fresh ? { playersOnline, uptimeSeconds, performance } : { lastKnownPlayersOnline: playersOnline }),
       };
-    }));
-    return servers;
+    });
   }
 
   async function serve(request: IncomingMessage, response: ServerResponse) {
@@ -277,5 +288,5 @@ export function createServerDirectory(
       ? [{ alias, name: state.information?.name ?? alias, startedAt: state.startedAt }] : []);
   }
 
-  return { start, serve, snapshot, runningSessions };
+  return { start, serve, snapshot, runningSessions, refreshCatalogAccess };
 }

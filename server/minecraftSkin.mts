@@ -1,5 +1,24 @@
 import sharp from 'sharp';
 
+async function inferArmModel(bytes: Buffer) {
+  const pixels = await sharp(bytes).toColourspace('srgb').ensureAlpha().raw().toBuffer();
+  const padding = (x: number, y: number) => {
+    const offset = (y * 64 + x) * 4;
+    return pixels[offset + 3] === 0 || (pixels[offset] | pixels[offset + 1] | pixels[offset + 2]) === 0;
+  };
+  // Both arm backs and both bottom faces must end where the Slim atlas ends.
+  const slimMargins = [[54, 20, 12], [46, 52, 12], [50, 16, 4], [42, 48, 4]];
+  const slim = slimMargins.every(([x, y, height]) => {
+    let adjacentColor = false;
+    for (let row = y; row < y + height; row++) {
+      if (!padding(x, row) || !padding(x + 1, row)) return false;
+      if (!padding(x - 1, row)) adjacentColor = true;
+    }
+    return adjacentColor;
+  });
+  return slim ? 'slim' as const : 'classic' as const;
+}
+
 export async function downloadMinecraftSkin(
   name: string,
   request: (url: string) => Promise<Response> = url => fetch(url, {
@@ -38,6 +57,9 @@ export async function downloadMinecraftSkin(
   const { format, width, height } = await sharp(bytes).metadata();
   if (format !== 'png' || width !== 64 || (height !== 32 && height !== 64)) throw new Error(`Invalid Java skin for ${name}`);
 
-  const model = skin?.metadata?.model === 'slim' ? 'slim' as const : 'classic' as const;
+  const declaredModel = skin?.metadata?.model;
+  const model = declaredModel === undefined && height === 64
+    ? await inferArmModel(bytes)
+    : declaredModel === 'slim' ? 'slim' as const : 'classic' as const;
   return { bytes, hash, model };
 }

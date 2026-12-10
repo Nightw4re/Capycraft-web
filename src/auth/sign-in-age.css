@@ -10,7 +10,7 @@
   font: 700 clamp(1.3rem, 4vw, 1.6rem)/1.2 var(--font-heading);
 }
 
-.sign-in-age-dialog .sign-in-age-links {
+:is(.sign-in-age-dialog, .sign-in-age-settings) .sign-in-age-links {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -36,7 +36,7 @@
   text-decoration: underline;
 }
 
-.sign-in-age-dialog .sign-in-age-remember {
+.minecraft-account .sign-in-age-remember {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
@@ -44,12 +44,20 @@
   border-block-start: 1px solid var(--panel-border);
 }
 
-.sign-in-age-dialog .sign-in-age-remember input {
+.sign-in-age-remember input {
   flex: none;
   min-block-size: auto;
   margin: 0.25em 0 0;
   padding: 0;
   accent-color: var(--panel-accent);
+}
+
+.sign-in-age-settings .minecraft-account-action {
+  margin-block-start: 0.5rem;
+}
+
+.sign-in-age-settings [role="status"]:not(:empty) {
+  margin-block-start: 0.5rem;
 }
 
 .sign-in-age-actions {

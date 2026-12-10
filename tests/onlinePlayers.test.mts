@@ -54,6 +54,8 @@ test('a named catalog-only instance can be listed first before it has data', asy
   assert.equal(pending.playersOnline, undefined);
   await mkdir(join(evo2, 'catalog'));
   await writeFile(join(evo2, 'catalog', 'catalog.json'), JSON.stringify({ state: 'ready' }));
+  assert.equal((await serverDirectory.snapshot())[0].access, 'pending');
+  await serverDirectory.refreshCatalogAccess('evo2');
   const published = (await serverDirectory.snapshot())[0];
   assert.equal(published.access, 'catalog');
   assert.deepEqual(published.tabs, ['items']);
@@ -187,6 +189,27 @@ test('coalesces skin downloads and serves the disk cache after reopening SQLite'
   assert.deepEqual(Buffer.from((await reopened('Builder')).bytes), skin.bytes);
 });
 
+test('refreshes existing cached models before serving them as current', async t => {
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(`
+    CREATE TABLE player_skins (
+      name TEXT PRIMARY KEY, bytes BLOB NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, saved_at INTEGER NOT NULL
+    ) STRICT
+  `);
+  const bytes = Buffer.from([1, 2, 3]);
+  database.prepare('INSERT INTO player_skins VALUES (?, ?, ?, ?, ?)').run('builder', bytes, 'texture', 'classic', Date.now());
+  let downloads = 0;
+  const getSkin = createPlayerSkins(database, async () => {
+    downloads++;
+    return { bytes, hash: 'texture', model: 'slim' };
+  });
+  const models = await Promise.all([getSkin('Builder'), getSkin('builder')]);
+  assert.deepEqual(models.map(({ model }) => model), ['slim', 'slim']);
+  assert.equal((await getSkin('builder')).model, 'slim');
+  assert.equal(downloads, 1);
+});
+
 test('collects play time without viewers and retains it after logout and an API restart', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'capycraft-player-stats-'));
   const path = join(directory, 'players.sqlite');
@@ -248,7 +271,7 @@ test('WebSocket sends live snapshots, scopes subscriptions and keeps catalog upd
     });
   });
   const origin = await listen(upstream);
-  const online = createOnlinePlayers(new Map([['live', instance('live', origin, 'websocket')]]));
+  const online = createOnlinePlayers(new Map(['live', 'other'].map(alias => [alias, instance(alias, origin, 'websocket')])));
   const temp = await mkdtemp(join(tmpdir(), 'capycraft-roster-test-'));
   const api = createServer();
   attachLiveUpdates(api, async () => [], new Map([['live', temp]]), online);
@@ -304,6 +327,23 @@ test('WebSocket sends live snapshots, scopes subscriptions and keeps catalog upd
   }, 'upstream update after unsubscribe');
   assert.equal(messages.length, previous);
   assert.equal(requests, 0);
+
+  const concurrent = (players: string | null, subscription: number) =>
+    client.send(JSON.stringify({ players, subscription, concurrent: true }));
+  concurrent('live', 3);
+  concurrent('other', 4);
+  for (const id of [3, 4]) {
+    await until(() => messages.some(frame => frame.type === 'players' && frame.subscription === id), `snapshot for ${id}`);
+  }
+  concurrent(null, 4);
+  concurrent('live', 5);
+  await until(() => messages.some(frame => frame.type === 'players' && frame.subscription === 5), 'unsubscribe processed');
+  const followup = messages.length;
+  online.refreshPrivacy('live');
+  online.refreshPrivacy('other');
+  await until(() => messages.slice(followup).some(frame => frame.type === 'players' && frame.subscription === 5), 'remaining roster update');
+  assert.ok(messages.slice(followup).some(frame => frame.type === 'players' && frame.subscription === 3));
+  assert.ok(!messages.slice(followup).some(frame => frame.type === 'players' && frame.subscription === 4));
 });
 
 test('the directory survives an initial refusal, rejected subscription and a restart on the same WebCraft URL', async t => {

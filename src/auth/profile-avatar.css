@@ -1,0 +1,17 @@
+.profile-avatar {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  border: 1px solid var(--panel-border);
+  overflow: hidden;
+  background: var(--panel-background-raised);
+}
+.profile-avatar > :is(.header-account-avatar, .online-player-head) {
+  inline-size: 100%;
+  block-size: 100%;
+  border: none;
+  outline: none;
+}

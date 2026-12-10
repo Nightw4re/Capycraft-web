@@ -2,8 +2,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { webcraftToken, type Instance } from './instances.mts';
 import type { createPlayerStats } from './playerStats.mts';
 import { validPlayTime } from '../src/onlinePlayers.mts';
+import { minecraftUsernamePattern } from '../src/auth/account.mts';
 
-export const playerNamePattern = /^[A-Za-z0-9_]{1,16}$/;
+export const playerNamePattern = minecraftUsernamePattern;
 export const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const rosterPath = '/api/v1/internal/players/all';
 

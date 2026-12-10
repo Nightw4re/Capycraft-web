@@ -1,3 +1,4 @@
+import { useScrollTabs } from '../layout/useScrollTabs';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import copyIcon from '../../assets/pixel-copy-papers.png';
 import { InfoPanel } from '../layout/InfoPanel';
@@ -1110,9 +1111,7 @@ function RecipeTabs({ recipes, feed, emptyLabel, item, catalog, itemHref, onOpen
   const { text } = usePreferences();
   const id = useId();
   const tooltipId = useId();
-  const tabStrip = useRef<HTMLDivElement>(null);
   const activePanel = useRef<HTMLDivElement>(null);
-  const [tabScroll, setTabScroll] = useState({ overflow: false, previous: false, next: false });
   const [hovered, setHovered] = useState<TooltipTarget<HTMLAnchorElement> & { item: CatalogItem }>();
   const hideTooltip = useCallback((anchor?: HTMLElement) => {
     setHovered(current => !anchor || current?.anchor === anchor ? undefined : current);
@@ -1130,42 +1129,6 @@ function RecipeTabs({ recipes, feed, emptyLabel, item, catalog, itemHref, onOpen
       return recipes ? [{ station, recipes }] : [];
     });
   }, [recipes, feed]);
-  const updateTabScroll = useCallback(() => {
-    const strip = tabStrip.current;
-    if (!strip?.parentElement) return;
-    const overflow = strip.scrollWidth - strip.parentElement.clientWidth > 1;
-    const previous = overflow && strip.scrollLeft > 1;
-    const next = overflow && strip.scrollWidth - strip.clientWidth - strip.scrollLeft > 1;
-    setTabScroll(current => current.overflow === overflow && current.previous === previous && current.next === next
-      ? current : { overflow, previous, next });
-  }, []);
-
-  useLayoutEffect(() => {
-    const strip = tabStrip.current;
-    if (!strip?.parentElement) return;
-    updateTabScroll();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', updateTabScroll);
-      return () => window.removeEventListener('resize', updateTabScroll);
-    }
-    const observer = new ResizeObserver(updateTabScroll);
-    observer.observe(strip.parentElement);
-    observer.observe(strip);
-    for (const tab of strip.children) observer.observe(tab);
-    return () => observer.disconnect();
-  }, [groups, updateTabScroll]);
-
-  function scrollTabs(direction: 'previous' | 'next') {
-    const strip = tabStrip.current;
-    if (!strip) return;
-    const { left } = strip.getBoundingClientRect();
-    const position = strip.scrollLeft;
-    const starts = Array.from(strip.children, tab => tab.getBoundingClientRect().left - left + position);
-    const target = direction === 'previous'
-      ? starts.reverse().find(start => start < position - 1) ?? 0
-      : starts.find(start => start > position + 1) ?? strip.scrollWidth;
-    strip.scrollTo({ left: target });
-  }
   const requestedGroup = groups.find(group => group.station === recipeStation);
   const containsIngredient = (group: { recipes: RecipeEntry[] }) => ingredient && group.recipes.some(recipe => recipe.id === ingredient.recipe);
   const ingredientGroup = requestedGroup && containsIngredient(requestedGroup) ? requestedGroup : groups.find(containsIngredient);
@@ -1182,6 +1145,7 @@ function RecipeTabs({ recipes, feed, emptyLabel, item, catalog, itemHref, onOpen
   const findStation = (id: string) => id === item.id ? item : stations.status === 'ready' ? stations.data.get(id) : undefined;
   const group = ingredientGroup ?? requestedGroup ?? groups[0];
   const selected = group ? groups.indexOf(group) : 0;
+  const { tabStrip, tabScroll, updateTabScroll, scrollTabs } = useScrollTabs(groups, selected);
   const activeStation = group?.station;
   const pageCount = Math.ceil((group?.recipes.length ?? 0) / recipesPerPage);
   const savedPage = requestedGroup || recipeStation === undefined ? recipePage ?? 0 : 0;
@@ -1196,15 +1160,6 @@ function RecipeTabs({ recipes, feed, emptyLabel, item, catalog, itemHref, onOpen
     const arrival = animatePanelArrival(activePanel.current, selected > previous ? 1 : -1);
     return () => arrival?.cancel();
   }, [selected]);
-  useLayoutEffect(() => {
-    const strip = tabStrip.current;
-    const tab = strip?.children[selected];
-    if (!strip || !tab) return;
-    const view = strip.getBoundingClientRect();
-    const bounds = tab.getBoundingClientRect();
-    if (bounds.left < view.left) strip.scrollLeft += bounds.left - view.left;
-    else if (bounds.right > view.right) strip.scrollLeft += bounds.right - view.right;
-  }, [groups, selected, tabScroll.overflow]);
   const links: ItemLinkActions = {
     itemHref, onOpenItem,
     showTooltip: (item, target) => setHovered({ item, ...target }),

@@ -27,7 +27,28 @@
   inset: 0;
 }
 
-.player-dashboard-preview .player-portrait :is(canvas:not([hidden]), img) {
+.yuzu-showcase-help {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.55rem;
+  display: grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  background: var(--button-fill);
+  color: var(--panel-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.yuzu-showcase-help:hover { background: var(--button-hover); }
+
+.player-portrait-placeholder { display: grid; place-items: center; }
+.player-portrait-placeholder .online-player-head { scale: 2; }
+
+.player-dashboard-preview .player-portrait :is(canvas:not([hidden]), picture img, .player-portrait-labels) {
   position: absolute;
   inset-inline-start: 52%;
   inset-block-start: 0.25rem;
@@ -38,12 +59,44 @@
 }
 
 @container (max-width: 13rem) {
-  .player-dashboard-preview .player-portrait :is(canvas:not([hidden]), img) {
+  .player-dashboard-preview .player-portrait :is(canvas:not([hidden]), picture img, .player-portrait-labels) {
     inset-inline-start: 55%;
     inset-block-start: 0.6rem;
     block-size: calc(100% - 0.6rem);
   }
 }
+
+.player-dashboard-preview[data-wide-formation] .player-portrait :is(canvas:not([hidden]), .player-portrait-labels) {
+  inset-inline-start: 50%;
+  inset-block: auto 0;
+  block-size: min(calc(100% - 0.25rem), calc(175cqi * 192 / 560));
+}
+
+.player-portrait-labels {
+  aspect-ratio: 560 / 192;
+  pointer-events: none;
+}
+
+.player-portrait-label {
+  position: absolute;
+  translate: -50% 0;
+  max-inline-size: 14%;
+  padding: 0.0625rem 0.2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--panel-background-raised);
+  color: var(--text-color);
+  font: 600 clamp(0.55rem, 3cqi, 0.75rem) / 1 var(--font-heading);
+}
+
+.player-portrait-label a {
+  pointer-events: auto;
+  text-decoration: none;
+}
+
+.player-portrait-label a:hover { text-decoration: underline; }
+.player-portrait-label:focus-within { outline: 1px solid var(--panel-accent); }
 
 .player-portrait {
   position: relative;
@@ -72,32 +125,6 @@
   inset-block-end: 0.75rem;
 }
 
-.player-portrait-outgoing {
-  opacity: 0;
-  pointer-events: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .player-portrait-name[data-entering] {
-    animation: portrait-name-in 420ms ease-out both;
-  }
-
-  .player-portrait-name[data-leaving] {
-    animation: portrait-name-out 420ms ease-in both;
-    pointer-events: none;
-  }
-
-  @keyframes portrait-name-in {
-    from { opacity: 0; translate: -0.75rem 0; }
-    to { opacity: 1; translate: 0 0; }
-  }
-
-  @keyframes portrait-name-out {
-    from { opacity: 1; translate: 0 0; }
-    to { opacity: 0; translate: 0.75rem 0; }
-  }
-}
-
 .player-portrait-name a {
   font-weight: 700;
   text-decoration: none;
@@ -106,7 +133,7 @@
 .player-portrait-name a:is(:hover, :focus-visible) { color: var(--text-color); }
 
 .player-portrait canvas:not([hidden]),
-.player-portrait img {
+.player-portrait picture img {
   display: block;
   width: 100%;
   height: auto;

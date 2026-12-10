@@ -4,7 +4,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { downloadMinecraftSkin } from '../server/minecraftSkin.mts';
-import { portraitCast } from '../src/portrait/portraitCast';
+import { portraitCast } from '../src/portrait/portraitCast.mts';
 import type { PortraitPlayer } from '../src/portrait/portraitScene';
 import type { PortraitSkin } from '../src/portrait/skinGeometry';
 
@@ -68,6 +68,6 @@ export async function writePortraitCast(players: PortraitPlayer[]) {
     "import type { PortraitPlayer } from './portraitScene';",
     '', 'export const portraitCast: PortraitPlayer[] = [', ...entries, '];', '',
   ].join('\n');
-  const destination = new URL('../src/portrait/portraitCast.ts', import.meta.url);
+  const destination = new URL('../src/portrait/portraitCast.mts', import.meta.url);
   if (module !== await readFile(destination, 'utf8')) await writeFile(destination, module);
 }

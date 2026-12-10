@@ -1,6 +1,7 @@
 import { grassFaces, grassTexture } from './grassBlock';
 import { projectFigure, stageHeight, stageWidth, type PortraitFrame } from './portraitScene';
 import { skinFaces, type Face, type Point, type PortraitSkin } from './skinGeometry';
+import { showcasePropFaces, showcaseTexture } from './showcaseProps';
 
 type Raster = Pick<ImageData, 'width' | 'height' | 'data'>;
 
@@ -91,7 +92,7 @@ export function createPortraitRenderer(skins: ReadonlyMap<string, PortraitSkin>)
   const samples = { width, height, data: new Uint8ClampedArray(width * height * 4) };
   const depths = new Float32Array(width * height);
 
-  return function render({ actors, block }: PortraitFrame, image: Raster) {
+  return function render({ actors, block, props }: PortraitFrame, image: Raster) {
     image.data.fill(0);
     samples.data.fill(0);
     depths.fill(-Infinity);
@@ -110,6 +111,12 @@ export function createPortraitRenderer(skins: ReadonlyMap<string, PortraitSkin>)
       for (const face of grassFaces(block)) {
         const [a, b, c] = face.corners;
         drawFace({ ...face, corners: [scaleSamples(a), scaleSamples(b), scaleSamples(c)] }, grassTexture, samples, depths);
+      }
+    }
+    if (props) {
+      for (const prop of props) for (const face of showcasePropFaces(prop)) {
+        const [a, b, c] = face.corners;
+        drawFace({ ...face, corners: [scaleSamples(a), scaleSamples(b), scaleSamples(c)] }, showcaseTexture, samples, depths);
       }
     }
 

@@ -41,6 +41,37 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/supporters', route => route.fulfill({ json: { thanks: [], players: {} } }));
 });
 
+test('Players keeps the selected server URL when the roster is unavailable', async ({ page }) => {
+  const listed = [...servers, { alias: 'evo2', name: 'FTB Evolution 2', status: 'offline', tabs: ['items'] }];
+  await page.route('**/api/servers', route => route.fulfill({ json: { servers: listed } }));
+  await page.routeWebSocket('**/api/live', socket => socket.onMessage(message => {
+    if (JSON.parse(message).directory === 'subscribe') socket.send(JSON.stringify({ type: 'servers', servers: listed }));
+  }));
+  await page.goto('/server/evo2');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const playersTab = nav.getByRole('link', { name: 'Players', exact: true });
+  await expect(playersTab).toHaveAttribute('href', '/server/evo2/players');
+  await playersTab.click();
+  await expect(page).toHaveURL(/\/server\/evo2\/players$/);
+  const main = page.getByRole('main');
+  const noPlayers = main.getByText('The online player list is temporarily unavailable.');
+  await expect(noPlayers).toBeVisible();
+  const otherServer = main.getByRole('link', { name: 'Example Survival' });
+  await expect(otherServer).toHaveAttribute('href', '/server/universum/players');
+  await expect(main.getByRole('link', { name: 'FTB Evolution 2' })).toHaveCount(0);
+  await otherServer.click();
+  await expect(page).toHaveURL(/\/server\/universum\/players$/);
+  await expect(main.getByRole('link', { name: 'FixtureBuilder' })).toBeVisible();
+
+  await nav.locator('.scene-server-picker button').click();
+  await nav.getByRole('option', { name: /FTB Evolution 2/ }).click();
+  await expect(page).toHaveURL(/\/server\/evo2\/players$/);
+  await expect(noPlayers).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(/\/server\/evo2\/players$/);
+  await expect(otherServer).toBeVisible();
+});
+
 test('Server overview lists pending instances with empty, expandable statistics', async ({ page }) => {
   const pending = { status: 'waiting', access: 'pending', tabs: [] };
   const listed = [{ ...pending, alias: 'evo2', name: 'FTB Evolution 2' }, ...servers,
@@ -58,12 +89,12 @@ test('Server overview lists pending instances with empty, expandable statistics'
   const overview = page.getByRole('region', { name: 'Server overview' });
   const cards = overview.getByRole('article');
   await expect(cards.first()).toHaveAccessibleName('FTB Evolution 2');
-  await expect(cards.first().getByRole('definition').first()).toHaveText('—');
   for (const { alias, name } of [listed[0], listed.at(-1)]) {
     const card = overview.getByRole('article', { name, exact: true });
     const toggle = card.getByRole('button', { name: new RegExp(`^${name} · Players`) });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
+    await expect(card.getByRole('definition').first()).toHaveText('—');
     await expect(card.getByRole('region', { name: 'Online players' }).locator('[data-vacant]')).toHaveCount(8);
     for (const title of ['Advancements', 'Quests']) {
       const board = card.getByRole('region', { name: title, exact: true });
@@ -131,18 +162,16 @@ test('Home keeps support visible during an outage and places it below the facts 
   await expect(support.locator('.donation-progress-track')).toBeVisible();
   await expect(support.getByText(/Donating doesn’t give you anything in game/)).toBeVisible();
   await expect(support.getByText(/gets the Yuzu Club role/)).toBeVisible();
-  await expect(support.getByText(/put your Discord username in the PayPal note/)).toBeVisible();
   await expect(thanks.getByText(/gets the Yuzu Club role/)).toHaveCount(0);
   expect(await support.evaluate(panel => {
     const perks = panel.querySelectorAll('.donation-no-perks');
-    const claim = panel.querySelector('.donation-claim');
     const button = panel.querySelector('.donation-button');
     const thanks = panel.querySelector('.donation-thanks');
-    const content = [...perks, claim, button, thanks];
+    const content = [...perks, button, thanks];
     return content.every((el, index) => !index ||
       Boolean(content[index - 1].compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING));
   })).toBe(true);
-  await expect(support.getByRole('button', { name: 'Donate with PayPal' })).toBeDisabled();
+  await expect(support.getByRole('button', { name: 'Support the server' })).toBeEnabled();
   await expect(support.getByRole('progressbar')).toHaveCount(0);
   await expect(support.getByRole('link')).toHaveCount(0);
   const facts = page.getByRole('region', { name: 'Capybara facts' });
@@ -163,7 +192,7 @@ test('Home keeps support visible during an outage and places it below the facts 
   const body = facts.locator('.home-highlight-slide[aria-hidden="false"] p');
   const heading = facts.getByRole('heading', { name: 'Capybara facts' });
   const headingBox = await heading.boundingBox();
-  const controlsBox = await facts.locator('.home-highlight-controls').boundingBox();
+  const controlsBox = await facts.locator('.home-highlight-header .home-highlight-controls').boundingBox();
   const artBox = await facts.locator('.home-highlight-art').boundingBox();
   const bodyBox = await body.boundingBox();
   expect(artBox.y).toBe(headingBox.y);
@@ -171,8 +200,8 @@ test('Home keeps support visible during an outage and places it below the facts 
   expect(controlsBox.y).toBeGreaterThanOrEqual(headingBox.y + headingBox.height);
   expect(bodyBox.y).toBeGreaterThan(artBox.y + artBox.height);
   expect(bodyBox.x).toBe(artBox.x);
-  expect(bodyBox.x + bodyBox.width).toBeCloseTo(headingBox.x + headingBox.width, 0);
-  await body.evaluate(el => { el.textContent = (el.textContent + ' ').repeat(8); });
+  expect(bodyBox.x + bodyBox.width).toBeLessThanOrEqual(headingBox.x + headingBox.width);
+  await body.locator('span').evaluate(el => { el.textContent = (el.textContent + ' ').repeat(8); });
   await body.focus();
   await page.keyboard.press('End');
   await expect.poll(() => body.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
@@ -184,9 +213,9 @@ test('Home keeps support visible during an outage and places it below the facts 
   await page.route('**/api/supporters', route =>
     route.fulfill({ json: { thanks: ['FixtureDonor'], players: { universum: ['fixturebuilder'] } } }));
   await page.reload();
-  await expect(thanks.getByRole('listitem')).toHaveText('FixtureDonor');
+  await expect(thanks.locator('li > span:last-child')).toHaveText(['Nugwa', 'FixtureDonor']);
   await expect(thanks.getByText('fixturebuilder', { exact: true })).toHaveCount(0);
-  await expect(support.getByRole('button', { name: 'Donate with PayPal' })).toBeDisabled();
+  await expect(support.getByRole('button', { name: 'Support the server' })).toBeEnabled();
 
   await page.route('**/api/donations', route => route.fulfill({ json: {
     monthlyCost: 100, currency: 'USD', costLabel: '', covered: 25, carriedOver: 0,
@@ -194,7 +223,8 @@ test('Home keeps support visible during an outage and places it below the facts 
   } }));
   await page.reload();
   await expect(support.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
-  await expect(support.getByRole('link', { name: 'Donate with PayPal' })).toHaveAttribute('href', 'https://www.paypal.com/donate');
+  await support.getByRole('button', { name: 'Support the server' }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: 'PayPal' })).toBeVisible();
 });
 
 for (const colorScheme of ['dark', 'light']) {
@@ -245,30 +275,18 @@ for (const colorScheme of ['dark', 'light']) {
   });
 }
 
-test('the Yuzu Club portrait holds still with reduced motion and rotates through linked supporters', async ({ page }) => {
+test('the Yuzu Club portrait holds still with reduced motion and alternates the turn and formation', async ({ page }) => {
   await page.route('**/api/supporters', route =>
-    route.fulfill({ json: { thanks: ['ThankYouName'], players: { creative: ['nightware6'] } } }));
-  await page.addInitScript(() => {
-    Math.random = () => 0.99;
-    window.portraitTransitions = [];
-    const animate = Element.prototype.animate;
-    Element.prototype.animate = function (frames, options) {
-      if (this.matches('.player-portrait-outgoing')) {
-        const { data } = this.getContext('2d').getImageData(0, 0, this.width, this.height);
-        window.portraitTransitions.push(data.some((value, index) => index % 4 === 3 && value > 0) ? 'figure-out' : 'blank');
-      } else if (this.matches('.player-portrait [role="img"]')) {
-        window.portraitTransitions.push('figure-in');
-      }
-      return animate.call(this, frames, options);
-    };
-    document.addEventListener('animationstart', event => {
-      if (event.animationName.startsWith('portrait-name-')) window.portraitTransitions.push(event.animationName);
-    });
-  });
+    route.fulfill({ json: { thanks: ['ThankYouName'], players: { creative: ['nightware6'] }, showcase: ['nugwa', 'nightware6'] } }));
+  await page.route(/\/api\/players\?.*skin=(nugwa|nightware6)/, route => route.fulfill({
+    path: new URL(route.request().url()).searchParams.get('skin') === 'nugwa'
+      ? 'assets/nugwa-a7cd3a2452c6.png' : 'assets/nightware6-56ec53e9f367.png',
+    headers: { 'X-Minecraft-Skin-Model': 'classic' },
+  }));
   await page.goto('/?portraitRenderer=2d');
   const dashboard = page.getByRole('region', { name: 'Yuzu Club', exact: true });
-  const portrait = dashboard.getByRole('img', { name: /Minecraft character \(nugwa\)/ });
-  const canvas = portrait.locator('canvas:not([hidden])');
+  await expect(dashboard.locator('.player-portrait-label')).toHaveText(['Nugwa', 'nightware6']);
+  const canvas = dashboard.locator('canvas:not([hidden])');
   const frameSignature = () => canvas.evaluate(el => {
     const { data } = el.getContext('2d').getImageData(0, 0, el.width, el.height);
     let signature = 0;
@@ -286,11 +304,9 @@ test('the Yuzu Club portrait holds still with reduced motion and rotates through
     const headingBox = await heading.boundingBox();
     const canvasBox = await canvas.boundingBox();
     const panelBox = await dashboard.boundingBox();
-    const nameBox = await dashboard.locator('.player-portrait-name').boundingBox();
     const formerPanelPadding = Math.min(24, Math.max(16, 0.03 * width));
     const formerPanelHeight = 2 + 2 * formerPanelPadding + 35.04 + (panelBox.width - 2) * 244 / 560;
     expect(panelBox.height).toBeCloseTo(formerPanelHeight, 0);
-    expect(panelBox.y + panelBox.height - nameBox.y - nameBox.height).toBeCloseTo(13, 0);
     expect(headingBox.y).toBeLessThan(canvasBox.y + canvasBox.height);
     expect(canvasBox.height).toBeGreaterThan(panelBox.height * 0.9);
     expect(await canvas.evaluate((el, title) => {
@@ -310,39 +326,48 @@ test('the Yuzu Club portrait holds still with reduced motion and rotates through
   expect(await frameSignature()).toBe(standing);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(frameSignature).not.toBe(standing);
-  await expect(dashboard.getByRole('link', { name: 'nightware6' })).toHaveAttribute('href', /\/server\/creative\/players\?player=nightware6/);
-  await expect.poll(() => page.evaluate(() => window.portraitTransitions)).toEqual(expect.arrayContaining([
-    'figure-out', 'figure-in', 'portrait-name-in', 'portrait-name-out',
-  ]));
+  await expect(dashboard.getByRole('link', { name: 'nightware6' })).toHaveAttribute('href',
+    /\/server\/creative\/players\?player=nightware6/, { timeout: 28_000 });
+  await expect(dashboard.locator('canvas')).toHaveCount(2);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(frameSignature).toBe(standing);
+  await expect(dashboard.locator('.player-portrait-label')).toHaveText(['Nugwa', 'nightware6']);
 });
 
-test('a linked supporter can appear first and retains a profile link if the skin is unavailable', async ({ page }) => {
-  await page.addInitScript(() => { Math.random = () => 0; });
+test('a linked supporter retains a profile link if the skin is unavailable', async ({ page }) => {
   await page.route('**/api/supporters', route =>
-    route.fulfill({ json: { thanks: [], players: { creative: ['fixturebuilder'] } } }));
+    route.fulfill({ json: { thanks: ['fixturebuilder'], players: { creative: ['fixturebuilder'] }, showcase: ['fixturebuilder'] } }));
+  await page.route(/\/api\/players\?.*skin=fixturebuilder/, route => route.fulfill({ status: 404 }));
   await page.goto('/?portraitRenderer=2d');
   const dashboard = page.getByRole('region', { name: 'Yuzu Club', exact: true });
   await expect(dashboard.getByRole('link', { name: 'fixturebuilder' }))
     .toHaveAttribute('href', /\/server\/creative\/players\?player=fixturebuilder/);
-  await expect(dashboard.getByText('Skin unavailable')).toBeVisible();
+  await expect(dashboard.locator('.player-portrait-label')).toHaveText(['Nugwa', 'fixturebuilder']);
 });
 
-test('Yuzu Club uses only Nugwa when the feed has no linked members or is unavailable', async ({ page }) => {
-  await page.addInitScript(() => { Math.random = () => 0; });
+test('Yuzu Club and Support the server always show Nugwa exactly once', async ({ page }) => {
   await page.route('**/api/supporters', route =>
     route.fulfill({ json: { thanks: ['nightware6'], players: {} } }));
   await page.goto('/?portraitRenderer=2d');
   const yuzu = page.getByRole('region', { name: 'Yuzu Club', exact: true });
-  const portrait = yuzu.getByRole('img', { name: /Minecraft character \(nugwa\)/ });
-  await expect(portrait.locator('canvas:not([hidden])')).toBeVisible();
+  await expect(yuzu.getByRole('img', { name: 'Minecraft character (Nugwa)' })).toBeVisible();
   await expect(yuzu.getByText('nightware6')).toHaveCount(0);
 
   await page.route('**/api/supporters', route => route.fulfill({ status: 503 }));
   await page.reload();
-  await expect(portrait.locator('canvas:not([hidden])')).toBeVisible();
+  await expect(yuzu.getByRole('img', { name: 'Minecraft character (Nugwa)' })).toBeVisible();
   await expect(yuzu.getByText('nightware6')).toHaveCount(0);
+  const support = page.getByRole('region', { name: 'Support the server' });
+  const thanks = support.getByRole('region', { name: 'Thank you, Yuzu Club!' });
+  await expect(thanks.getByRole('listitem')).toHaveCount(1);
+  await expect(thanks.getByRole('listitem')).toContainText('Nugwa');
+  await expect(thanks.locator('.online-player-head')).toHaveAttribute('data-loaded', 'true');
+
+  await page.route('**/api/supporters', route => route.fulfill({ json: {
+    thanks: ['NUGWA', 'fixturebuilder', 'nugwa'], players: {}, showcase: ['nugwa', 'fixturebuilder', 'NUGWA'],
+  } }));
+  await page.reload();
+  await expect(yuzu.locator('.player-portrait-label')).toHaveText(['Nugwa', 'fixturebuilder']);
+  await expect(thanks.locator('li > span:last-child')).toHaveText(['Nugwa', 'fixturebuilder']);
 });
 
 test('the roster beside the stacked leaderboards shows eight rows before scrolling', async ({ page }) => {

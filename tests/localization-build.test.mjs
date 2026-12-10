@@ -1,43 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
+import { openBuiltPage, origin } from './fixtures/builtSite.mjs';
 
-const origin = 'http://capycraft.test';
-const dist = new URL('../dist/', import.meta.url);
-const preferenceKey = 'capycraft.preferences';
 let browser;
 
 before(async () => { browser = await chromium.launch(); });
 after(async () => { await browser?.close(); });
 
 async function openPage(t, path) {
-  const context = await browser.newContext({ reducedMotion: 'reduce', serviceWorkers: 'block' });
-  t.after(() => context.close());
-  await context.routeWebSocket('**/api/live', socket => socket.close());
-  await context.route('**/*', async route => {
-    const url = new URL(route.request().url());
-    if (url.origin !== origin) return route.abort();
-    if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { servers: [] } });
-    const name = url.pathname.startsWith('/about') ? 'index.html' : url.pathname.slice(1);
-    if (!/^(?:index\.html|offline\.html|error\.html|assets\/[\w.-]+)$/.test(name)) {
-      return route.fulfill({ status: 404 });
-    }
-    const type = name.endsWith('.html') ? 'text/html; charset=utf-8'
-      : name.endsWith('.js') ? 'text/javascript; charset=utf-8' : name.endsWith('.css') ? 'text/css' : undefined;
-    await route.fulfill({ body: await readFile(new URL(name, dist)), contentType: type });
-  });
-  const page = await context.newPage();
-  page.setDefaultTimeout(5000);
-  await page.addInitScript(key => {
-    const saved = localStorage.getItem(key);
-    if (!saved) localStorage.setItem(key, JSON.stringify({ introAnimation: false }));
-  }, preferenceKey);
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  t.after(() => assert.deepEqual(errors, []));
-  await page.goto(origin + path);
-  return page;
+  return openBuiltPage(browser, t, path);
 }
 
 async function openLanguages(page, label) {
@@ -49,6 +21,35 @@ async function waitForLanguage(page, language) {
   await page.locator(`html[lang="${language}"]`).waitFor();
 }
 
+test('Licences keeps open exact text and makes no duplicate requests when switching About sections', async t => {
+  const license = 'Apache License\nVersion 2.0\n\n  Separate terms apply to the bundled artwork.\n';
+  let requests = 0;
+  const page = await openBuiltPage(browser, t, '/about/licenses?lang=en', { api: url => {
+    if (url.pathname !== '/api/mod-licenses') return { json: { servers: [] } };
+    requests++;
+    return { json: { servers: [{ server: 'atm10', name: 'ATM10', mods: [
+      { id: 'one', name: 'Example Mod', version: '2', licenses: ['MIT'], status: 'declared',
+        declarationSources: ['NeoForge loader metadata'],
+        documents: [{ entry: 'LICENSE', kind: 'license', scope: 'artifact', text: license, mismatch: 'Apache-2.0' }] },
+      { id: 'two', name: 'Missing Mod', version: '4', licenses: ['MIT'], status: 'declared', documents: [] },
+    ] }] } };
+  } });
+  await expect(page.getByText('Example Mod', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Possible mismatch/)).toBeVisible();
+  await expect(page.getByText('Full license text unavailable.')).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'LICENSE' }).click();
+  const pre = page.locator('.mod-license-list pre');
+  await expect(pre).toHaveCount(1);
+  assert.equal(await pre.textContent(), license);
+  const element = await pre.elementHandle();
+  await page.locator('.about-navigation').getByRole('link', { name: 'Terms of Service' }).click();
+  await expect(pre).toBeHidden();
+  assert.ok(await element.evaluate(node => node.isConnected));
+  await page.locator('.about-navigation').getByRole('link', { name: 'Licences' }).click();
+  await expect(pre).toBeVisible();
+  assert.equal(requests, 1);
+});
+
 test('Licences keeps the Klingon credit and the updated language choices', async t => {
   const page = await openPage(t, '/about/licenses?lang=en');
   await page.getByRole('heading', { name: 'Licences', exact: true }).waitFor();
@@ -58,7 +59,7 @@ test('Licences keeps the Klingon credit and the updated language choices', async
   assert.deepEqual((await list.getByRole('option').allTextContents()).map(text => text.trim()),
     ['Čeština', 'Deutsch', 'English', 'Español', 'Français', 'Latviešu', 'tlhIngan Hol / Klingon', 'Українська', '日本語']);
   assert.equal(await list.getByRole('option', { name: 'Latviešu', exact: true }).locator('[data-flag="lv"]').count(), 1);
-  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   const klingon = list.getByRole('option', { name: 'tlhIngan Hol / Klingon', exact: true });
@@ -80,6 +81,25 @@ test('Licences keeps the Klingon credit and the updated language choices', async
     assert.equal(await page.getByText(/Eldamo/).count(), 0);
     assert.equal(await page.getByText('undefined', { exact: true }).count(), 0);
   }
+});
+
+test('language search filters native and English names and supports keyboard selection', async t => {
+  const page = await openPage(t, '/about/licenses?lang=en');
+  const list = await openLanguages(page, 'Language: English');
+  const input = page.getByRole('searchbox', { name: 'Search languages' });
+  assert.equal(await input.evaluate(element => element === document.activeElement), true);
+  await input.fill('Esperanto');
+  assert.equal(await list.getByRole('option').count(), 0);
+  await page.getByRole('status').getByText('No matching languages').waitFor();
+  await input.fill('japanese');
+  assert.equal(await list.getByRole('option').count(), 1);
+  await list.getByRole('option', { name: '日本語' }).waitFor();
+  await input.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await waitForLanguage(page, 'ja');
+  await page.getByRole('button', { name: /日本語/ }).click();
+  assert.equal(await list.getByRole('option').count(), 9);
+  assert.equal(await list.getByRole('option', { name: '日本語' }).getAttribute('aria-selected'), 'true');
 });
 
 test('standalone offline and error pages select and persist languages without a server', async t => {

@@ -124,3 +124,10 @@
 .mod-license-list li span {
   color: var(--muted-text-color);
 }
+
+.mod-license-results { min-block-size: 8rem; }
+.mod-license-placeholder { display: grid; gap: 0.375rem; }
+.mod-license-placeholder i { block-size: 2rem; background: var(--panel-background-raised); }
+.mod-license-list :is(.mod-license-document, small) { grid-column: 1 / -1; }
+.mod-license-list summary { cursor: pointer; }
+.mod-license-list pre { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }

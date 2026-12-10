@@ -182,7 +182,7 @@ test('WebCraft instances keep their existing defaults and requirements', async t
   assert.deepEqual(loadInstances(root).get('atm10'), {
     alias: 'atm10', name: undefined, order: undefined, tabs: ['items', 'players'], inbox: join(directory, 'imports'), catalog: join(directory, 'catalog'),
     webcraft: { origin: 'http://127.0.0.1:27150', tokenEnv: undefined, accountLinks: false, info: 'public', status: 'public',
-      directoryTransport: 'http', onlinePlayersTransport: undefined, playerHistory: false, playerRoster: false,
+      directoryTransport: 'http', onlinePlayersTransport: undefined, playerHistory: false, playerRoster: false, accountRoster: false,
       achievements: false, quests: false, ponder: false },
   });
   await writeFile(join(directory, 'server.json'), '{}');

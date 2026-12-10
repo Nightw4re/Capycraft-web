@@ -55,16 +55,20 @@ export function createLeaderboard(
 
   async function getBoard(server: string, category: LeaderboardCategory) {
     const key = `${server}/${category}`;
-    const existing = cache.get(key);
-    if (existing && existing.expiresAt > now()) return existing.result;
-    const entry: BoardEntry = { expiresAt: Infinity, result: load(server, category) };
-    cache.set(key, entry);
-    const result = await entry.result;
-    entry.expiresAt = now() + cacheLifetime;
-    return result;
+    for (;;) {
+      let entry = cache.get(key);
+      if (!entry || entry.expiresAt <= now()) {
+        entry = { expiresAt: Infinity, result: load(server, category) };
+        cache.set(key, entry);
+      }
+      const result = await entry.result;
+      if (cache.get(key) !== entry) continue;
+      if (entry.expiresAt === Infinity) entry.expiresAt = now() + ('error' in result ? 1000 : cacheLifetime);
+      return result;
+    }
   }
 
-  return async function serve(request: IncomingMessage, response: ServerResponse) {
+  async function serve(request: IncomingMessage, response: ServerResponse) {
     response.setHeader('Content-Type', 'application/json; charset=utf-8');
     response.setHeader('Cache-Control', 'no-store');
     const fail = (status: number, error: string) => response.writeHead(status).end(JSON.stringify({ error }));
@@ -87,5 +91,9 @@ export function createLeaderboard(
       if (scores.length === leaderboardSize) break;
     }
     response.end(JSON.stringify({ scores }));
-  };
+  }
+  return Object.assign(serve, { invalidate(server: string) {
+    cache.delete(`${server}/achievements`);
+    cache.delete(`${server}/quests`);
+  } });
 }

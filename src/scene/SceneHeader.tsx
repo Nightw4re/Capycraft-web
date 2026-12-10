@@ -81,13 +81,13 @@ export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => w
                       navigatePage(playerProfilePath(value, playerProfile.name, playerProfile.tab));
                       return;
                     }
-                    const nextSection = section && nextServer?.tabs.includes(section) ? section : undefined;
+                    const nextSection = section === 'players' || (section && nextServer?.tabs.includes(section)) ? section : undefined;
                     navigatePage(serverPath(value, nextSection));
                   }} />
               </div>
             )}
             {tabs.map((entry, index) => (
-              <a className="scene-server-tab" key={entry} href={selectedServer?.tabs.includes(entry)
+              <a className="scene-server-tab" key={entry} href={selectedServer
                 ? serverPath(selectedServer.alias, entry) : playersPath}
                 onClick={followPageLink}
                 aria-current={section === entry ? 'page' : undefined} style={{ '--tab-order': index } as CSSProperties}>

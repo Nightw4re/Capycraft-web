@@ -11,6 +11,12 @@ npm run dev
 
 Open `http://127.0.0.1:5173/`. The browser updates as files change. Use `Ctrl+C` to stop the dev server. Start the API separately with `npm run start:api` when the task calls for server data. Keep private overrides in the ignored `.env.local` and see the [example environment](../.env.example). Vite proxies data requests to the Node API. For the built site, use `npm run build` and `npm run preview` at `http://127.0.0.1:4173/` with the API already running.
 
+### Mock players and supporters
+
+Set `CAPYCRAFT_DEV_MOCK_PLAYERS=1` in `.env.local` to show **nugwa**, **nightware6**, and **drairs** in the supporter list, Yuzu Club showcase, rosters and both leaderboards. FTB Evolution 2 uses distinct orders for Advancements, Quests and player play time. The Players page uses the same advancement and quest counts as the leaderboards. Remove the variable or set it to `0` to return to the real feeds. Vite reloads the setting when it detects the environment file change.
+
+The fixture serves public demonstration data only from the Vite development server. A signed-in Clerk or connected Discord username of `.nightware` also displays the demo Yuzu badge in the header account control. Clerk and `/api/account` still use their normal authentication and verification. The fixture writes no account or privacy records and is excluded from production builds and preview. It requests Java skins and model metadata from Minecraft's profile and texture services, falls back to the existing bundled skins for nugwa and nightware6, and serves a generated placeholder for drairs if the official skin is unavailable. The placeholder's purpose is to keep every mock character eligible for multi-character scenes. [Development fixture](../scripts/devPlayers.mts)
+
 ## Verification
 
 Apply the startup and desktop/mobile rules in [AGENTS.md](../AGENTS.md). Choose checks based on the files and behavior changed.
