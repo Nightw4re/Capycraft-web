@@ -4,6 +4,8 @@ import { AccountAuthProvider } from '../../src/auth/AccountAuthProvider';
 import { prepareClerkEntry } from '../../src/auth/signInAgePreference.mts';
 import { useAccountAuth } from '../../src/auth/accountAuth';
 import { HeaderSignIn } from '../../src/scene/HeaderSignIn';
+import { ServerDirectoryProvider } from '../../src/ServerDirectoryProvider';
+import '../../src/scene/header-controls.css';
 
 function AlternativeEntry() {
   const auth = useAccountAuth();
@@ -12,5 +14,7 @@ function AlternativeEntry() {
 
 prepareClerkEntry();
 createRoot(document.querySelector('#root')!).render(<PreferencesProvider>
-  <AccountAuthProvider publishableKey="fixture"><HeaderSignIn /><AlternativeEntry /></AccountAuthProvider>
+  <ServerDirectoryProvider>
+    <AccountAuthProvider publishableKey="fixture"><HeaderSignIn /><AlternativeEntry /></AccountAuthProvider>
+  </ServerDirectoryProvider>
 </PreferencesProvider>);

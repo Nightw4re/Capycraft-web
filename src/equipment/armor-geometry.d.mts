@@ -1,5 +1,5 @@
 type ArmorScene = {
-  equip(layers: readonly (readonly [string, HTMLCanvasElement])[]): void;
+  equip(layers: readonly (readonly [string, HTMLCanvasElement, string?])[]): void;
   setSkin(skin: { image: HTMLCanvasElement; slim: boolean }): void;
   draw(angle: number, elevation: number): void;
   dispose(): void;

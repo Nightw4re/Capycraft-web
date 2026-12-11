@@ -1,6 +1,7 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import logo from '../../assets/capycraft-winter-logo.png';
 import { aboutPath } from '../about/aboutRoutes';
+import { armoryTitle } from '../equipment/armoryText';
 import { followPageLink, homePath, navigatePage, playerProfilePath, serverPath, type Page, type PlayerProfileTab } from '../navigation';
 import { usePreferences } from '../PreferencesProvider';
 import { useServerDirectory } from '../ServerDirectoryProvider';
@@ -46,12 +47,13 @@ export function SceneHeaderLogo({ ready, current, onClick, target }: {
 
 export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => window.scrollTo(0, 0),
   page, server, playerProfile, onClearServer }: SceneHeaderProps) {
-  const { text, aboutText } = usePreferences();
+  const { text, aboutText, displayLanguage } = usePreferences();
   const servers = useServerDirectory().servers.filter(entry => entry.access !== 'pending' || entry.alias === server);
   const selectedServer = servers.find(entry => entry.alias === server);
   const section = page === 'achievements' ? 'players' : isServerPage(page) ? page : undefined;
   const tabs = selectedServer?.tabs.filter(entry => entry !== 'achievements' && entry !== 'quests' && entry !== 'ponder') ?? [];
   if (!tabs.includes('players')) tabs.push('players');
+  if (selectedServer && !tabs.includes('armory')) tabs.push('armory');
 
   function navigateHome(event: MouseEvent<HTMLAnchorElement>) {
     if (followPageLink(event)) onNavigateHome();
@@ -81,17 +83,18 @@ export function SceneHeader({ navigationEnabled = true, onNavigateHome = () => w
                       navigatePage(playerProfilePath(value, playerProfile.name, playerProfile.tab));
                       return;
                     }
-                    const nextSection = section && nextServer?.tabs.includes(section) ? section : undefined;
+                    const nextSection = section === 'players' || section === 'armory'
+                      || (section && nextServer?.tabs.includes(section)) ? section : undefined;
                     navigatePage(serverPath(value, nextSection));
                   }} />
               </div>
             )}
             {tabs.map((entry, index) => (
-              <a className="scene-server-tab" key={entry} href={selectedServer?.tabs.includes(entry)
+              <a className="scene-server-tab" key={entry} href={selectedServer
                 ? serverPath(selectedServer.alias, entry) : playersPath}
                 onClick={followPageLink}
                 aria-current={section === entry ? 'page' : undefined} style={{ '--tab-order': index } as CSSProperties}>
-                {text[entry]}
+                {entry === 'armory' ? armoryTitle(displayLanguage) : text[entry]}
               </a>
             ))}
           </nav>

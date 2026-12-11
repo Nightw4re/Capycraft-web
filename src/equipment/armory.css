@@ -1,0 +1,222 @@
+.scene-content[data-page="armory"] .page-layout {
+  max-width: 56rem;
+  padding-block: 0.75rem 1rem;
+}
+
+.scene-content[data-page="armory"] .page-layout-title {
+  margin-bottom: 0.6rem;
+  font-size: clamp(1.6rem, 3vw, 2.3rem);
+}
+
+.scene-content[data-page="armory"] .info-panel {
+  --info-panel-padding: clamp(0.55rem, 2vw, 0.9rem);
+}
+
+.armory-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 0.6rem;
+  line-height: 1.3;
+}
+
+.armory-preview {
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--panel-border);
+  background: var(--button-fill);
+}
+
+.armory-preview-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.armory-preview-header button,
+.armory-reset-dye {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-background);
+  color: var(--text-color);
+  font: inherit;
+}
+
+.armory-preview canvas:not([hidden]) {
+  display: block;
+  width: min(100%, 14rem, 34vh);
+  height: auto;
+  margin-inline: auto;
+  image-rendering: pixelated;
+}
+
+.armory-turntable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.armory-turntable:active {
+  cursor: grabbing;
+}
+
+.armory-preview p {
+  margin: 0.5rem 0 0;
+  text-align: center;
+}
+
+.armory-options {
+  display: grid;
+  gap: 0.4rem 0.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.armory-options fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0.5rem 0.45rem;
+  gap: 0.25rem 0.4rem;
+  border: 1px solid var(--panel-border);
+}
+
+.armory-field[data-field="piece"] {
+  grid-column: 1 / -1;
+}
+
+.armory-field {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.armory-field .header-picker-trigger {
+  inline-size: 100%;
+  min-block-size: 1.9rem;
+  justify-content: space-between;
+  padding: 0.22rem 0.45rem;
+}
+
+.armory-field .header-picker-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.armory-field .header-picker-search-popup {
+  inset-inline: 0;
+  inline-size: auto;
+}
+
+.armory-field .header-picker-search-popup .header-picker-options {
+  --armory-option-height: 2rem;
+  --armory-option-gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: var(--armory-option-height);
+  gap: var(--armory-option-gap);
+  max-block-size: calc(5 * var(--armory-option-height) + 4 * var(--armory-option-gap) + 0.5rem);
+}
+
+.armory-field .header-picker-search-popup .header-picker-options button {
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-inline: 0.35rem;
+}
+
+.armory-field .header-picker-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.armory-field .header-picker-search-popup :is(input, p) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.armory-field .header-picker-option-detail {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 100%;
+  inline-size: clamp(7rem, 26vw, 13rem);
+}
+
+.armory-options fieldset:nth-child(even) .header-picker-option-detail {
+  inset-inline: auto 100%;
+}
+
+.armory-field .header-picker-option-detail-card {
+  box-sizing: border-box;
+  max-block-size: min(17rem, 55dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-background-raised);
+  padding: 0.55rem;
+  overflow-wrap: anywhere;
+  font: 0.9375rem/1.35 var(--font-body);
+}
+
+.armory-field .header-picker-option-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-color);
+  text-decoration: none;
+}
+
+.armory-field a.header-picker-option-detail-heading:is(:hover, :focus-visible) strong {
+  text-decoration: underline;
+}
+
+.armory-field .item-tooltip-inline:not(:empty) {
+  margin-block-start: 0.5rem;
+}
+
+.armory-field .header-picker-option-icon {
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.armory-editor .armory-dye {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.armory-dye[inert] {
+  visibility: hidden;
+}
+
+.armory-dye .header-picker-trigger {
+  min-height: 1.9rem;
+}
+
+.armory-options fieldset:nth-child(odd) .armory-dye .header-popup {
+  right: auto;
+  left: 0;
+}
+
+.armory-editor :is(button, canvas, input):focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 44rem) {
+  .armory-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .armory-preview canvas:not([hidden]) {
+    width: min(100%, 9rem, 27vh);
+  }
+}
+
+@media (max-width: 26rem) {
+  .armory-options fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

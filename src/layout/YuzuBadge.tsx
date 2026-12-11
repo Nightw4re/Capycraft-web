@@ -25,7 +25,8 @@ function loadSupporters(force = false): Promise<SupportersFeed> {
 
 /** Re-read the feed after this browser changed something (e.g. the thank-you list preference). */
 export function refreshSupporters() {
-  void loadSupporters(true);
+  if (pending) void pending.then(() => loadSupporters(true));
+  else void loadSupporters(true);
 }
 
 export function useSupporters(): SupportersFeed {

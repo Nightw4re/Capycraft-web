@@ -66,7 +66,6 @@ export function AboutPage({ section }: { section: AboutSection }) {
           </>}
           {section === 'terms' && <TermsOfService />}
           {section === 'privacy' && <PrivacyPolicy policy={publicLegalConfig.privacyPolicy} />}
-          {section === 'licenses' && <ModLicensesPage />}
           {section === 'wyrd-games' && <WyrdGames />}
           {section === 'contact' && <>
             <p>{aboutText.contactInstructions}</p>
@@ -74,6 +73,7 @@ export function AboutPage({ section }: { section: AboutSection }) {
             <DiscordInvite />
           </>}
         </>}
+        <ModLicensesPage active={section === 'licenses'} />
       </InfoPanel>
     </PageLayout>
   </div>;

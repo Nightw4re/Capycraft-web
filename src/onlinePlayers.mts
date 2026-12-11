@@ -2,7 +2,7 @@ const gameModes = ['survival', 'creative', 'adventure', 'spectator'] as const;
 export type GameMode = typeof gameModes[number];
 type PlayerGameState = { gameMode?: GameMode; operator?: boolean; seenCreative?: boolean };
 export type PlayerPlayTime = { name: string; playTimeMinutes: number; lastSeenAt?: number } & PlayerGameState;
-export type OnlinePlayer = { name: string; pingMillis: number; maxHealth?: number; playTimeMinutes?: number; lastSeenHidden?: true } & PlayerGameState;
+export type OnlinePlayer = { name: string; displayName?: string; pingMillis: number; maxHealth?: number; playTimeMinutes?: number; lastSeenHidden?: true } & PlayerGameState;
 
 function readGameState(data: object): PlayerGameState {
   const state: PlayerGameState = {};
@@ -42,6 +42,10 @@ export function readOnlinePlayers(data: unknown): OnlinePlayer[] | undefined {
     if (names.has(normalized)) return;
     names.add(normalized);
     const entry: OnlinePlayer = { name: player.name, pingMillis: player.pingMillis, ...readGameState(player) };
+    if ('displayName' in player && typeof player.displayName === 'string') {
+      const label = player.displayName.replace(/[\p{C}]/gu, '').trim().slice(0, 96);
+      if (label && label !== player.name) entry.displayName = label;
+    }
     if ('maxHealth' in player && typeof player.maxHealth === 'number'
       && Number.isFinite(player.maxHealth) && player.maxHealth > 0) entry.maxHealth = player.maxHealth;
     if ('playTimeMinutes' in player && validPlayTime(player.playTimeMinutes)) entry.playTimeMinutes = player.playTimeMinutes;

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { test } from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { createAchievements } from '../server/achievements.mts';
 import type { Instance } from '../server/instances.mts';
 import { createLeaderboard } from '../server/leaderboard.mts';
 import { createQuests } from '../server/quests.mts';
+import { createProgressCache } from '../server/progressCache.mts';
 import { leaderboardPath, readLeaderboardScores } from '../src/leaderboard.mts';
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => unknown;
@@ -90,6 +92,43 @@ test('removes private players from cached results and avoids loading initially h
   hidden.add('A');
   assert.deepEqual(readLeaderboardScores((await call(handler, board)).body)?.map(row => row.player), ['B', 'C', 'D']);
   assert.deepEqual(called, ['A', 'B', 'C', 'D']);
+  hidden.delete('AlreadyHidden');
+  handler.invalidate('alpha');
+  assert.ok(called.includes('A'));
+  assert.deepEqual(readLeaderboardScores((await call(handler, board)).body)?.map(row => row.player), ['AlreadyHidden', 'B', 'C']);
+  assert.deepEqual(called, ['A', 'B', 'C', 'D', 'B', 'C', 'D', 'AlreadyHidden']);
+});
+
+test('leaderboard readers bypass the short profile SQL cache for both categories', async t => {
+  const tokenName = alpha.webcraft!.tokenEnv!;
+  const previous = process.env[tokenName];
+  process.env[tokenName] = 'a'.repeat(43);
+  const db = new DatabaseSync(':memory:');
+  t.after(() => {
+    db.close();
+    if (previous === undefined) delete process.env[tokenName];
+    else process.env[tokenName] = previous;
+  });
+  let reads = 0;
+  const cache = createProgressCache(db, async () => { reads++; return 'version'; });
+  const uuid = '10000000-0000-0000-0000-000000000000';
+  const achievements = createAchievements(instances, async () => ['A'], cache);
+  const quests = createQuests(instances, async () => ({ uuid, name: 'A' }), cache);
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({ total: 1, completed: 0, completedIds: [] }));
+  for (const [handler, feature, player, path] of [
+    [achievements, 'achievements', 'A', '/api/achievements'], [quests, 'quests', uuid, '/api/quests'],
+  ] as const) {
+    const saved = await cache('alpha', feature, player);
+    saved.save({ player: 'A', completed: 1, total: 1, completedIds: ['a'] });
+    const url = `${path}?server=alpha&player=A&view=progress`;
+    assert.equal((await call(handler, url)).body.completed, 1);
+    const previousReads = reads;
+    const result = await handler.getLeaderboardProgress('alpha', 'A');
+    assert.ok('body' in result);
+    assert.equal(JSON.parse(result.body).completed, 0);
+    assert.equal(reads, previousReads);
+  }
+  assert.equal(upstream.mock.callCount(), 2);
 });
 
 test('caches upstream failures and rejects unsupported requests without loading a roster', async () => {

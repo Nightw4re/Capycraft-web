@@ -7,6 +7,7 @@ import { followPageLink, serverPath } from '../navigation';
 import { CompactPlayerRoster, PlayerRoster } from '../players/PlayerList';
 import { leaderboardCategories } from '../leaderboard.mts';
 import { HomeLeaderboards } from './HomeLeaderboard';
+import './server-card.css';
 
 const expansionKey = 'capycraft.serverOverview.expansion';
 
@@ -52,12 +53,15 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
     performance: server.performance,
     modpack: [server.modpack?.name, server.modpack?.version].filter(Boolean).join(' '),
   }));
+  const loading = !servers && !directory.loaded && !directory.unavailable;
 
   if (compact) {
     const featured = cards.find(server => server.alias === activeServer)
       ?? cards.find(server => server.status === 'ready') ?? cards[0];
-    return featured && <div className="home-server-summary">
-      <ServerCard server={featured} compact titleHref={featured.alias ? serverPath(featured.alias) : undefined} />
+    if (!featured && !loading) return null;
+    return <div className="home-server-summary">
+      {featured ? <ServerCard server={featured} compact titleHref={featured.alias ? serverPath(featured.alias) : undefined} />
+        : <ServerCardSkeleton label={text.serverOverviewLoading} compact />}
     </div>;
   }
 
@@ -91,7 +95,7 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
                       <h4>{showPlayers ? <a href={serverPath(alias, 'players')} onClick={followPageLink}>{text.players}</a>
                         : text.players}</h4>
                     </header>
-                    {showPlayers ? <PlayerRoster server={alias} compact /> : <CompactPlayerRoster server={alias} />}
+                    {showPlayers ? <PlayerRoster server={alias} compact visible={expanded} /> : <CompactPlayerRoster server={alias} />}
                   </div>
                   <HomeLeaderboards server={alias} tabs={tabs} />
                 </div>
@@ -104,9 +108,20 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
             </li>;
           })}
         </ul>
+      ) : loading ? (
+        <ServerCardSkeleton label={emptyMessage} />
       ) : (
         <p>{emptyMessage}</p>
       )}
     </InfoPanel>
   );
+}
+
+function ServerCardSkeleton({ label, compact = false }: { label: string; compact?: boolean }) {
+  return <div className="server-card server-card-skeleton" data-compact={compact || undefined} role="status" aria-label={label}>
+    <div className="server-card-header" aria-hidden="true">
+      <span className="server-card-logo" />
+      <i className="server-card-skeleton-title" />
+    </div>
+  </div>;
 }

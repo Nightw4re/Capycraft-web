@@ -2,7 +2,7 @@ import config from './minecraftServers.json' with { type: 'json' };
 
 export const { defaultAlias } = config;
 export const defaultTabs = ['items', 'players'];
-export const serverPages = [...defaultTabs, 'achievements', 'quests', 'ponder'];
+export const serverPages = [...defaultTabs, 'armory', 'achievements', 'quests', 'ponder'];
 
 export function isServerPage(page) {
   return serverPages.includes(page);

@@ -4,7 +4,7 @@ import { pageUrl, routeFromUrl, type Page } from './navigation';
 import { profileName } from './pageMetadata.mts';
 import { animatePageArrival, animatePageDeparture } from './scene/pageMotion';
 
-const pageOrder: readonly Page[] = ['home', 'about', 'items', 'players', 'achievements', 'notFound'];
+const pageOrder: readonly Page[] = ['home', 'about', 'items', 'players', 'armory', 'achievements', 'notFound'];
 
 function readLocationUrl() {
   const location = window.location;

@@ -99,7 +99,7 @@ function readStatus(text: string | undefined): ImportStatus | null {
 }
 
 export function attachLiveUpdates(api: Server, snapshot: () => Promise<ServerSummary[]>, catalogs: ReadonlyMap<string, string>,
-  onlinePlayers: ReturnType<typeof createOnlinePlayers>,
+  onlinePlayers: ReturnType<typeof createOnlinePlayers>, refreshCatalogAccess?: (alias: string) => Promise<void>,
 ) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 256 });
   const directory = createFeed(snapshot, directoryMessage);
@@ -126,7 +126,10 @@ export function attachLiveUpdates(api: Server, snapshot: () => Promise<ServerSum
     try {
       mkdirSync(path, { recursive: true });
       const watcher = watch(path, { persistent: false }, (_event, name) => {
-        if (name === 'catalog.json' || !name) void directory.refresh();
+        if (name === 'catalog.json' || !name) {
+          if (refreshCatalogAccess) void refreshCatalogAccess(server).then(directory.refresh);
+          else void directory.refresh();
+        }
         if (name === 'catalog.json' || name === layout.statusFile || !name) void feed.refresh();
       });
       watcher.on('error', error => console.warn(`Could not watch catalog for ${server}.`, error));
@@ -155,6 +158,7 @@ export function attachLiveUpdates(api: Server, snapshot: () => Promise<ServerSum
     let unsubscribeDirectory: (() => void) | undefined;
     let unsubscribeCatalog: (() => void) | undefined;
     let unsubscribePlayers: (() => void) | undefined;
+    const concurrentPlayers = new Map<number, () => void>();
     client.on('message', (message, binary) => {
       if (binary) return;
       try {
@@ -170,11 +174,22 @@ export function attachLiveUpdates(api: Server, snapshot: () => Promise<ServerSum
         if ('players' in data && 'subscription' in data && typeof data.subscription === 'number'
           && Number.isSafeInteger(data.subscription) && (data.players === null || typeof data.players === 'string')) {
           const { players: server, subscription } = data;
-          unsubscribePlayers?.();
-          unsubscribePlayers = typeof server === 'string' ? onlinePlayers.subscribe(server, roster => {
+          const subscribeToRoster = () => typeof server === 'string' ? onlinePlayers.subscribe(server, roster => {
             const update: LiveUpdate = { type: 'players', server, subscription, roster };
             send(client, JSON.stringify(update));
           }) : undefined;
+          if ('concurrent' in data && data.concurrent === true) {
+            concurrentPlayers.get(subscription)?.();
+            concurrentPlayers.delete(subscription);
+            if (concurrentPlayers.size < 64) {
+              const unsubscribe = subscribeToRoster();
+              if (unsubscribe) concurrentPlayers.set(subscription, unsubscribe);
+            }
+          } else {
+            // Older clients replace the previous roster when changing servers.
+            unsubscribePlayers?.();
+            unsubscribePlayers = subscribeToRoster();
+          }
         }
       } catch {
         client.close(1007);
@@ -185,6 +200,7 @@ export function attachLiveUpdates(api: Server, snapshot: () => Promise<ServerSum
       unsubscribeDirectory?.();
       unsubscribeCatalog?.();
       unsubscribePlayers?.();
+      for (const unsubscribe of concurrentPlayers.values()) unsubscribe();
     });
   });
   const heartbeat = setInterval(() => {

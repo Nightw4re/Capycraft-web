@@ -2,6 +2,7 @@ import { grassFaces, grassTexture } from './grassBlock';
 import { projectFigure, stageHeight, stageWidth, type PortraitFrame } from './portraitScene';
 import { shade } from './renderPortrait';
 import { skinFaces, type Face, type Point, type PortraitSkin } from './skinGeometry';
+import { showcasePropFaces, showcaseTexture } from './showcaseProps';
 
 const vertexSource = `#version 300 es
 layout(location = 0) in vec3 position;
@@ -127,9 +128,9 @@ export function createWebGLPortraitRenderer(canvas: HTMLCanvasElement, skins: Re
     gl.drawArrays(gl.TRIANGLES, 0, vertices.length / vertexSize);
   }
 
-  function render({ actors, block }: PortraitFrame) {
+  function render({ actors, block, props }: PortraitFrame) {
     if (gl.isContextLost()) throw new Error('WebGL context was lost');
-    const retained = new Set([grassTexture, ...Array.from(skins.values(), skin => skin.pixels)]);
+    const retained = new Set([grassTexture, showcaseTexture, ...Array.from(skins.values(), skin => skin.pixels)]);
     for (const [pixels, texture] of textures) {
       if (retained.has(pixels)) continue;
       gl.deleteTexture(texture);
@@ -143,6 +144,7 @@ export function createWebGLPortraitRenderer(canvas: HTMLCanvasElement, skins: Re
       draw(faceVertices(faces, projectFigure(actor)), skin.pixels);
     }
     if (block) draw(faceVertices(grassFaces(block), point => point), grassTexture);
+    if (props) draw(faceVertices(props.flatMap(showcasePropFaces), point => point), showcaseTexture);
   }
 
   return { render, dispose };

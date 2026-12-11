@@ -16,6 +16,8 @@ const bearer = 'test_'.repeat(10);
 const code = 'Abc_234-defG567Z';
 const otherCode = 'Abc_234-defG567X';
 const retryCode = 'Abc_234-defG567R';
+const additionalCode = 'Abc_234-defG567T';
+const additionalUuid = '67d6a036-40b5-48be-90d9-52c035624832';
 const uuid = 'bb019a8e-de4b-4674-a886-70188c2f4c3b';
 const otherUuid = '1f79b823-0381-40a5-9db5-024789411eaf';
 
@@ -81,8 +83,10 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
       response.writeHead(429, { 'Retry-After': '25' }).end('{"error":"rate_limited"}');
     } else if (body.code === 'Offline_12345678') {
       response.writeHead(503).end('{"error":"unavailable"}');
-    } else if (body.code === code || body.code === otherCode || body.code === retryCode) {
-      response.end(JSON.stringify({ uuid: body.code === retryCode ? otherUuid : uuid, name: 'ExamplePlayer' }));
+    } else if ([code, otherCode, retryCode, additionalCode].includes(body.code)) {
+      response.end(JSON.stringify(body.code === retryCode
+        ? { uuid: otherUuid, name: 'OtherPlayer' } : body.code === additionalCode
+          ? { uuid: additionalUuid, name: 'AnotherPlayer' } : { uuid, name: 'ExamplePlayer' }));
     } else {
       response.writeHead(404).end('{"error":"invalid_code"}');
     }
@@ -93,8 +97,11 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
     origin, tokenEnv: 'CAPYCRAFT_TEST_LINK_TOKEN', accountLinks: true, info: 'public', status: 'public',
     directoryTransport: 'http', playerHistory: false,
   } as const;
-  const instances: ReadonlyMap<string, Instance> = new Map(['universum', 'second'].map(alias =>
-    [alias, { alias, tabs: [], webcraft: webcraftConfig }]));
+  const instances: ReadonlyMap<string, Instance> = new Map([
+    ...['universum', 'second'].map(alias => [alias, { alias, tabs: [], webcraft: webcraftConfig }] as const),
+    ['offline', { alias: 'offline', tabs: [] }],
+    ['roster-only', { alias: 'roster-only', tabs: [], webcraft: { ...webcraftConfig, accountLinks: false, playerRoster: true, accountRoster: true } }],
+  ]);
   let database = new DatabaseSync(file);
   t.after(async () => {
     database.close();
@@ -131,25 +138,26 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   }]]));
   const unconfigured = await get(alice);
   assert.equal(unconfigured.status, 200);
-  assert.deepEqual(await unconfigured.json(), { servers: [], links: [] });
+  const defaults = { profile: 'clerk', globalPrivacy: { enabled: false, hidden: [] } };
+  assert.deepEqual(await unconfigured.json(), { servers: [], instances: ['universum'], links: [], identities: [], ...defaults });
   assert.equal(calls.length, 0);
 
   handler = createAccountApi(database, instances);
   const before = await get(alice);
   assert.equal(before.headers.get('Cache-Control'), 'no-store');
-  assert.deepEqual(await before.json(), { servers: ['second', 'universum'], links: [] });
+  const configured = ['universum', 'second', 'offline', 'roster-only'];
+  assert.deepEqual(await before.json(), { servers: ['second', 'universum'], instances: configured, links: [], identities: [], ...defaults });
 
   const first = await post(alice, code);
   assert.equal(first.status, 200);
   assert.deepEqual(await first.json(), { server: 'universum', uuid, name: 'ExamplePlayer' });
   assert.equal((await post(alice, code)).status, 200);
-  assert.equal((await post(alice, otherCode)).status, 409);
   assert.equal(calls.length, 1);
 
   const conflict = await post(bob, otherCode);
   assert.equal(conflict.status, 409);
   assert.deepEqual(await conflict.json(), { error: 'minecraft_account_in_use' });
-  assert.equal((await post(bob, otherCode, 'second')).status, 200);
+  assert.equal((await post(bob, otherCode, 'second')).status, 409);
   const interrupted = await post(bob, retryCode);
   assert.equal(interrupted.status, 503);
   assert.deepEqual(await interrupted.json(), { error: 'webcraft_unavailable' });
@@ -166,7 +174,10 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   const newSession = await get(token('user_alice', 'sess_new'));
   assert.deepEqual(await newSession.json(), {
     servers: ['second', 'universum'],
-    links: [{ server: 'universum', uuid, name: 'ExamplePlayer' }],
+    instances: configured,
+    links: [{ server: 'universum', uuid, name: 'ExamplePlayer' }], ...defaults, minecraftName: 'ExamplePlayer',
+    identities: [{ uuid, name: 'ExamplePlayer', displayEligible: true, globalPrivacy: defaults.globalPrivacy,
+      instances: configured.map(server => ({ server, recognized: server === 'universum', hidden: [] })) }],
   });
 
   const charlie = token('user_charlie', 'sess_charlie');
@@ -192,10 +203,81 @@ test('Clerk sessions, WebCraft recovery and persistent Minecraft ownership', asy
   assert.deepEqual(await (await put(alice, ['lastSeen', 'quests'])).json(), { server: 'universum', hidden: ['lastSeen', 'quests'] });
   assert.deepEqual((await (await get(alice)).json()).links[0].hidden, ['lastSeen', 'quests']);
   assert.equal((await (await get(bob)).json()).links.find(link => link.server === 'universum').hidden, undefined);
+  const preference = (jwt: string, value: object) => fetch(`${apiOrigin}/api/account`, {
+    method: 'PUT',
+    headers: { Authorization: `Bearer ${jwt}`, Origin: site, 'Content-Type': 'application/json' },
+    body: JSON.stringify(value),
+  });
+  assert.equal((await preference(charlie, { profile: 'minecraft' })).status, 404);
+  assert.equal((await preference(charlie, { globalPrivacy: { enabled: true } })).status, 404);
+  assert.equal((await preference(alice, { globalPrivacy: { enabled: true, hidden: ['unknown'] } })).status, 400);
+  assert.deepEqual(await (await preference(alice, { profile: 'minecraft' })).json(),
+    { profile: 'minecraft', minecraftName: 'ExamplePlayer', profileUuid: uuid });
+  assert.deepEqual(await (await preference(alice, { globalPrivacy: { enabled: true } })).json(),
+    { globalPrivacy: { enabled: true, hidden: ['lastSeen', 'quests'] } });
+  assert.deepEqual(await (await preference(alice, { globalPrivacy: { hidden: ['inventory'] } })).json(),
+    { globalPrivacy: { enabled: true, hidden: ['inventory'] } });
   database.close();
   database = new DatabaseSync(file);
   handler = createAccountApi(database, instances);
+  const persisted = await (await get(alice)).json();
+  assert.equal(persisted.profile, 'minecraft');
+  assert.deepEqual(persisted.globalPrivacy, { enabled: true, hidden: ['inventory'] });
+  database.prepare("INSERT INTO webcraft_roster VALUES ('universum', ?, 'exampleplayer', 0)").run('different-uuid');
+  const ambiguous = await (await get(alice)).json();
+  assert.equal(ambiguous.minecraftName, undefined);
+  assert.equal(ambiguous.links[0].uuid, uuid);
+  assert.equal((await preference(alice, { profile: 'minecraft' })).status, 404);
+  database.prepare('DELETE FROM webcraft_roster WHERE uuid = ?').run('different-uuid');
+  assert.equal((await (await get(alice)).json()).minecraftName, 'ExamplePlayer');
+  assert.deepEqual(await (await preference(alice, { globalPrivacy: { enabled: false } })).json(),
+    { globalPrivacy: { enabled: false, hidden: ['inventory'] } });
   assert.deepEqual(handler.privacy.getHidden('universum', uuid), ['lastSeen', 'quests']);
   assert.equal((await put(alice, [])).status, 200);
   assert.deepEqual(handler.privacy.getHidden('universum', uuid), []);
+  const mutate = (jwt: string, method: 'PUT' | 'POST', value: object) => fetch(`${apiOrigin}/api/account`, {
+    method, headers: { Authorization: `Bearer ${jwt}`, Origin: site, 'Content-Type': 'application/json' },
+    body: JSON.stringify(value),
+  });
+  assert.equal((await post(alice, additionalCode)).status, 200);
+  assert.equal((await post(bob, additionalCode)).status, 409);
+  assert.equal((await get(alice).then(r => r.json())).identities.length, 2);
+  assert.equal((await preference(alice, { server: 'offline', hidden: ['quests'] })).status, 404);
+  assert.equal((await preference(bob, { uuid, server: 'roster-only', hidden: ['quests'] })).status, 404);
+  assert.equal((await preference(bob, { profile: 'minecraft', uuid })).status, 404);
+  assert.equal((await preference(alice, { showcaseUuid: otherUuid })).status, 404);
+  assert.equal((await mutate(bob, 'POST', { unlink: uuid })).status, 404);
+  assert.equal((await preference(alice, { uuid, server: 'roster-only', hidden: ['quests'] })).status, 200);
+  assert.equal((await preference(alice, { uuid: additionalUuid, server: 'roster-only', hidden: ['inventory'] })).status, 200);
+  assert.equal((await preference(alice, { profile: 'minecraft', uuid: additionalUuid })).status, 200);
+  assert.equal((await preference(alice, { showcaseUuid: uuid })).status, 200);
+  const pending = await get(alice).then(r => r.json());
+  assert.equal(pending.profileUuid, additionalUuid);
+  assert.equal(pending.showcaseUuid, uuid);
+  assert.equal(pending.minecraftName, 'AnotherPlayer');
+  assert.deepEqual(pending.identities.find(identity => identity.uuid === uuid).instances.find(instance => instance.server === 'roster-only'),
+    { server: 'roster-only', recognized: false, hidden: ['quests'] });
+  const roster = database.prepare('INSERT INTO webcraft_roster VALUES (?, ?, ?, 0)');
+  roster.run('offline', uuid, 'ExamplePlayer');
+  roster.run('roster-only', uuid, 'ExamplePlayer');
+  roster.run('roster-only', additionalUuid, 'AnotherPlayer');
+  handler.syncLinks();
+  const recognized = await get(alice).then(r => r.json());
+  assert.deepEqual(recognized.identities.find(identity => identity.uuid === uuid).instances.find(instance => instance.server === 'roster-only'),
+    { server: 'roster-only', recognized: true, hidden: ['quests'] });
+  assert.equal(recognized.identities.find(identity => identity.uuid === uuid).instances.find(instance => instance.server === 'offline').recognized, false);
+  assert.deepEqual(handler.privacy.getHidden('roster-only', additionalUuid), ['inventory']);
+  assert.equal((await preference(bob, { uuid, globalPrivacy: { enabled: true, hidden: ['equipment'] } })).status, 404);
+  assert.equal((await preference(alice, { globalPrivacy: { enabled: true, hidden: ['equipment'] } })).status, 200);
+  const shared = await get(alice).then(r => r.json());
+  assert.deepEqual(shared.globalPrivacy, { enabled: true, hidden: ['equipment'] });
+  assert.ok(shared.identities.every(identity => JSON.stringify(identity.globalPrivacy) === JSON.stringify(shared.globalPrivacy)));
+  assert.equal((await mutate(alice, 'POST', { unlink: additionalUuid })).status, 200);
+  const remaining = await get(alice).then(r => r.json());
+  assert.equal(remaining.profile, 'clerk');
+  assert.equal(remaining.showcaseUuid, uuid);
+  assert.deepEqual(remaining.identities.map(identity => identity.uuid), [uuid]);
+  assert.deepEqual(handler.privacy.getHidden('roster-only', uuid), ['quests']);
+  assert.deepEqual(handler.privacy.getHidden('roster-only', additionalUuid), []);
+
 });

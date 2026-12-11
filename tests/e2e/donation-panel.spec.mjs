@@ -13,25 +13,30 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/donations', route => route.fulfill({ json: summary }));
 });
 
-test('offers PayPal and Revolut donate links that open in a new tab', async ({ page }) => {
+test('shows PayPal and Revolut cards with icons and fee information', async ({ page }) => {
   await page.goto('/');
-  const paypal = page.getByRole('link', { name: 'Donate with PayPal', exact: true });
-  const revolut = page.getByRole('link', { name: 'Donate with Revolut', exact: true });
-  await expect(paypal).toBeVisible();
-  await expect(revolut).toBeVisible();
-
-  await expect(paypal).toHaveAttribute('href', paypalUrl);
-  await expect(paypal).toHaveAttribute('target', '_blank');
-  await expect(paypal).toHaveAttribute('rel', 'noopener noreferrer');
-
-  await expect(revolut).toHaveAttribute('href', 'https://revolut.me/nugwa628');
-  await expect(revolut).toHaveAttribute('target', '_blank');
-  await expect(revolut).toHaveAttribute('rel', 'noopener noreferrer');
+  await page.getByRole('button', { name: 'Support the server', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Support the server' });
+  for (const service of ['PayPal', 'Revolut']) {
+    const heading = dialog.getByRole('heading', { name: service, exact: true });
+    await expect(heading.locator('.contribution-mark')).toHaveCount(1);
+  }
+  for (const [service, note] of [
+    ['PayPal', /PayPal may deduct a fixed fee/], ['Revolut', /Eligible transfers between Revolut users/],
+  ]) {
+    await dialog.getByRole('button', { name: `${service} · Information` }).click();
+    const fees = page.getByRole('dialog', { name: `${service} · Information` });
+    await expect(fees.getByText(note)).toBeVisible();
+    await expect(fees.getByRole('link')).toHaveCount(0);
+    await fees.getByRole('button', { name: 'Close' }).click();
+  }
 });
 
-test('hides both donate links until a PayPal link is configured', async ({ page }) => {
+test('keeps the method cards when no payment link is configured', async ({ page }) => {
   await page.route('**/api/donations', route => route.fulfill({ json: { ...summary, donateUrl: null } }));
   await page.goto('/');
-  await expect(page.getByText('Donations open soon.')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Donate with/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Support the server', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Support the server' });
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await expect(dialog.getByRole('link', { name: /Continue to/ })).toHaveCount(0);
 });

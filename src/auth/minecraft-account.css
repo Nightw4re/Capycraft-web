@@ -1,18 +1,3 @@
-.minecraft-account {
-  box-sizing: border-box;
-  inline-size: min(26rem, calc(100% - 2rem));
-  max-block-size: calc(100% - 2rem);
-  padding: clamp(0.75rem, 4vw, 1.25rem);
-  border: 1px solid var(--panel-border);
-  background: var(--panel-background);
-  color: var(--body-text-color);
-  overflow-wrap: anywhere;
-}
-
-.minecraft-account::backdrop {
-  background: rgb(0 0 0 / 65%);
-}
-
 .minecraft-account .minecraft-privacy-form {
   margin-block: 0.5rem 1rem;
 }
@@ -31,23 +16,6 @@
 .minecraft-account .minecraft-privacy-form input {
   min-block-size: auto;
   accent-color: var(--panel-accent);
-}
-
-.minecraft-account header {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.minecraft-account h2 {
-  margin: 0;
-  color: var(--text-color);
-}
-
-.minecraft-account .item-detail-close {
-  flex: none;
-  min-block-size: 2rem;
 }
 
 .minecraft-account form,
@@ -87,7 +55,7 @@
   margin-block: 0.75rem;
 }
 
-.minecraft-account :is(input, .minecraft-account-action) {
+.minecraft-account :is(input:not(.selection-input), select, .minecraft-account-action) {
   box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 2.75rem;
@@ -102,4 +70,99 @@
 
 .minecraft-account .minecraft-account-action:hover:not(:disabled) {
   background: var(--button-hover);
+}
+.minecraft-account .minecraft-account-action { white-space: normal; }
+
+.account-sections {
+  display: flex;
+  flex: none;
+  gap: 0.375rem;
+  margin-block: 1rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.minecraft-account .account-sections button {
+  flex: none;
+  padding-inline: 0.55rem;
+  white-space: nowrap;
+}
+
+.account-sections button:focus-visible { outline-offset: -2px; }
+.account-sections button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.account-sections button[aria-selected="true"] { border-color: var(--panel-accent); }
+.account-general { display: grid; gap: 0.75rem; }
+.account-general fieldset { border: 1px solid var(--panel-border); min-inline-size: 0; }
+.minecraft-account :is(.account-general label, .account-switch) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.375rem;
+}
+
+.minecraft-account .account-switch { margin-block-end: 0.75rem; }
+
+.minecraft-account .account-global-privacy {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 2.75rem;
+  margin-block-end: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--panel-border);
+  border-inline-start-width: 3px;
+  background: var(--panel-background-raised);
+  font-weight: 600;
+}
+
+.account-global-privacy:has(input:enabled) { cursor: pointer; }
+.account-global-privacy:hover:has(input:enabled),
+.account-global-privacy:focus-within,
+.account-global-privacy:has(input:checked) {
+  border-color: var(--panel-accent);
+}
+.account-global-privacy:has(input:checked) {
+  background: color-mix(in srgb, var(--panel-background-raised) 90%, var(--panel-accent));
+}
+
+.account-server-recognition {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.625rem;
+  border-inline-start: 2px solid var(--panel-border);
+  background: var(--panel-background-raised);
+}
+
+.account-server-recognition svg { flex: none; }
+.account-server-recognition[data-recognized="true"] { border-inline-start-color: var(--panel-accent); }
+.account-server-recognition[data-recognized="true"] svg { color: var(--panel-accent); }
+
+.account-identity-toolbar { display: flex; align-items: center; gap: 0.5rem; margin-block: 0.75rem; }
+.account-identity-toolbar .minecraft-account-picker { min-inline-size: 0; }
+.linked-minecraft-accounts { list-style: none; padding: 0; display: grid; gap: 0.375rem; }
+.linked-minecraft-accounts li { display: flex; align-items: center; gap: 0.5rem; }
+.linked-minecraft-accounts button { margin-inline-start: auto; }
+.minecraft-account .item-recipe-tabs button[aria-selected="true"] { border-color: var(--panel-accent); background: var(--button-hover); }
+.minecraft-account .item-recipe-tabs button { white-space: nowrap; }
+.minecraft-account .item-recipe-tab-arrow { min-block-size: 0; padding-inline: 0; }
+.minecraft-account .item-recipe-tabs button img { flex: none; object-fit: contain; }
+.minecraft-account.account-settings[open] {
+  display: flex;
+  flex-direction: column;
+  inline-size: min(39rem, calc(100% - 1rem));
+  block-size: min(45rem, calc(100dvh - 2rem));
+  padding-inline: clamp(0.625rem, 3vw, 1.25rem);
+}
+
+.account-settings-panel {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
 }

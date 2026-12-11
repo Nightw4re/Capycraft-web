@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AboutPage } from './about/AboutPage';
 import { copyrightPolicy } from './about/copyrightPolicy';
 import { privacyPolicyTitle } from './about/interimPrivacyNotice';
@@ -24,6 +24,7 @@ import { usePageLocation } from './usePageLocation';
 import { pageMetadata, pageTitle, profileName } from './pageMetadata.mts';
 
 const serverSelectionKey = 'capycraft.selectedServer';
+const ArmoryPage = lazy(() => import('./equipment/ArmoryPage'));
 
 function readServerSelection() {
   try {
@@ -51,9 +52,10 @@ export function App({ animate = true }: { animate?: boolean }) {
   const [url, setUrl] = usePageLocation(panels, isKnownServer);
   const [rememberedServer, setRememberedServer] = useState(readServerSelection);
   const requestedRoute = routeFromUrl(url, isKnownServer);
-  // A server with only ping data has an overview and no sections.
+  // Ping-only servers can show the Players fallback without exposing WebCraft sections.
   const isPingServer = (alias?: string) => servers.some(server => server.alias === alias && server.source === 'ping');
-  const route: Route = requestedRoute.page !== 'home' && 'server' in requestedRoute && isPingServer(requestedRoute.server)
+  const route: Route = requestedRoute.page !== 'home' && requestedRoute.page !== 'players' && requestedRoute.page !== 'armory'
+    && 'server' in requestedRoute && isPingServer(requestedRoute.server)
     ? { page: 'notFound' } : requestedRoute;
   const { page } = route;
   const routeServer = 'server' in route ? route.server : undefined;
@@ -62,7 +64,7 @@ export function App({ animate = true }: { animate?: boolean }) {
   const contentServer = page === 'about' || page === 'notFound' || isPingServer(activeServer) ? undefined : activeServer;
   const catalogUpdate = useLiveCatalog(contentServer);
   const params = new URL(url, window.location.origin).searchParams;
-  const playerName = routeServer && profileName(page, params);
+  const playerName = routeServer && !isPingServer(routeServer) ? profileName(page, params) : undefined;
   const requestedTab = page === 'players' ? params.get('tab') : 'achievements';
   const serverTabs = servers.find(server => server.alias === routeServer)?.tabs;
   const profileTabs: PlayerProfileTab[] = ['inventory'];
@@ -207,6 +209,12 @@ export function App({ animate = true }: { animate?: boolean }) {
       {page === 'notFound' && <PageError code={404} />}
       {route.page === 'about' && <AboutPage section={route.section} />}
       {page === 'players' && !routeServer && <PlayerServerSelection />}
+      {page === 'armory' && routeServer && <Suspense>
+        <ArmoryPage key={routeServer} server={routeServer} location={url} onReplaceLocation={next => {
+          window.history.replaceState(window.history.state, '', next);
+          setUrl(next);
+        }} />
+      </Suspense>}
       {(route.page === 'players' || route.page === 'achievements') && route.server && (profile
         ? <PlayerProfile key={`${route.server}/${profile.name.toLowerCase()}`} server={route.server} {...profile}
           tabs={profileTabs}

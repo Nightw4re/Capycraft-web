@@ -12,6 +12,13 @@ export function StatusDot({ status, label, statusText, details }: {
   statusText: string;
   details?: ReactNode;
 }) {
+  return <ServerHint className="server-card-status-button" label={label} description={statusText} details={details}
+    status={status}><ServerStatusIndicator status={status} /></ServerHint>;
+}
+
+export function ServerHint({ label, description, details, className, status, children }: {
+  label: string; description: string; details?: ReactNode; className: string; status?: ServerStatus; children: ReactNode;
+}) {
   const statusId = useId();
   const [statusHint, setStatusHint] = useState<'hover' | 'focus' | 'pinned'>();
   const statusTooltip = useRef<HTMLSpanElement>(null);
@@ -38,14 +45,14 @@ export function StatusDot({ status, label, statusText, details }: {
       window.removeEventListener('resize', positionTooltip);
       window.removeEventListener('scroll', positionTooltip, true);
     };
-  }, [details, statusHint, statusText]);
+  }, [details, statusHint, description]);
 
-  return <div className="server-card-status"
+  return <span className="server-card-status"
     onPointerEnter={event => {
       if (event.pointerType === 'mouse') setStatusHint(current => current ?? 'hover');
     }}
     onPointerLeave={() => setStatusHint(current => current === 'hover' ? undefined : current)}>
-    <button className="server-card-status-button" type="button" data-status={status}
+    <button className={className} type="button" data-status={status}
       aria-label={label} aria-describedby={statusId}
       onFocus={event => {
         if (event.currentTarget.matches(':focus-visible')) setStatusHint('focus');
@@ -55,14 +62,15 @@ export function StatusDot({ status, label, statusText, details }: {
       onKeyDown={event => {
         if (event.key === 'Escape' && statusHint) {
           event.stopPropagation();
+          event.preventDefault();
           setStatusHint(undefined);
         }
       }}>
-      <ServerStatusIndicator status={status} />
+      {children}
     </button>
     <span className="server-card-status-tooltip" id={statusId} ref={statusTooltip} role="tooltip" hidden={!statusHint}>
-      {statusText}
+      {description}
       {details && <span className="server-card-last-seen">{details}</span>}
     </span>
-  </div>;
+  </span>;
 }

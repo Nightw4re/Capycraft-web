@@ -21,6 +21,7 @@ export function pageTitle(name: string) {
 const sectionMetadata: Record<ServerPage, { name: string; description: string }> = {
   items: { name: 'Items', description: 'Browse Minecraft items and explore their recipes and uses.' },
   players: { name: 'Players', description: 'See who is playing and browse Minecraft player profiles.' },
+  armory: { name: 'Armory', description: 'Preview Minecraft armor sets and try the server’s trim patterns and materials.' },
   achievements: { name: 'Advancements', description: 'Explore Minecraft advancements and track player progress.' },
   quests: { name: 'Players', description: 'See who is playing and browse Minecraft player profiles.' },
   ponder: { name: 'Ponder', description: 'Watch interactive Minecraft scenes and learn how builds and machines work.' },

@@ -268,7 +268,8 @@
 .online-player-name {
   font-size: clamp(0.75rem, calc((100cqi - 6.25rem) / 16), 1rem);
   line-height: 1.25;
-  white-space: nowrap;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .online-player-details {
@@ -325,6 +326,12 @@
 .compact-player-row .online-player-latency { margin-inline-start: auto; }
 
 .compact-player-name {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.compact-player-label {
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -398,3 +405,5 @@
 @media (max-width: 25rem) {
   .online-player-latency { gap: 0.25rem; }
 }
+.player-server-choice { display: inline-flex; gap: 0.375rem; align-items: center; }
+.player-server-choice img { flex: none; object-fit: contain; }

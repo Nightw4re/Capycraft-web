@@ -88,8 +88,8 @@ export function createQuests(instances: ReadonlyMap<string, Instance>, resolvePl
     }
   }
 
-  async function loadProgress(server: string, url: URL, token: string, uuid: string): Promise<QuestResult<QuestProgress>> {
-    const saved = await cache?.(server, 'quests', uuid, 15_000);
+  async function loadProgress(server: string, url: URL, token: string, uuid: string, usePlayerCache: boolean): Promise<QuestResult<QuestProgress>> {
+    const saved = usePlayerCache ? await cache?.(server, 'quests', uuid, 15_000) : undefined;
     if (saved?.fresh) return { data: JSON.parse(saved.fresh) };
     const incoming = await fetchQuestData(url, token, uuid);
     if ('error' in incoming) {
@@ -101,7 +101,7 @@ export function createQuests(instances: ReadonlyMap<string, Instance>, resolvePl
     return { data: progress };
   }
 
-  async function load(server: string, name: string | null, progressView: boolean): Promise<ProgressResult> {
+  async function load(server: string, name: string | null, progressView: boolean, usePlayerCache = true): Promise<ProgressResult> {
     const fail = (status: number, error: string) => ({ status, error });
     const instance = instances.get(server);
     const webcraft = instance?.webcraft;
@@ -117,7 +117,7 @@ export function createQuests(instances: ReadonlyMap<string, Instance>, resolvePl
       }
       const player = await resolvePlayer(server, name);
       if (!player) return fail(404, 'player_not_found');
-      const progress = await loadProgress(server, new URL(url), token, player.uuid);
+      const progress = await loadProgress(server, new URL(url), token, player.uuid, usePlayerCache);
       if ('error' in progress) return progress;
       if (progressView) return { body: JSON.stringify({ ...progress.data, player: player.name }) };
       const cached = await loadCatalog(server, url, token);
@@ -149,5 +149,8 @@ export function createQuests(instances: ReadonlyMap<string, Instance>, resolvePl
     return 'error' in result ? fail(result.status, result.error) : response.end(result.body);
   }
 
-  return Object.assign(serve, { getProgress: (server: string, player: string) => load(server, player, true) });
+  return Object.assign(serve, {
+    getProgress: (server: string, player: string) => load(server, player, true),
+    getLeaderboardProgress: (server: string, player: string) => load(server, player, true, false),
+  });
 }

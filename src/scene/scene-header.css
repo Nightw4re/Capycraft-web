@@ -167,6 +167,8 @@
 
 .scene-server-picker .header-picker-options button[data-placeholder] {
   justify-content: center;
+  min-block-size: 1.75rem;
+  padding-block: 0.125rem;
   color: var(--muted-text-color);
   text-align: center;
 }

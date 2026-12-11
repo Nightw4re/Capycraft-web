@@ -5,6 +5,8 @@ import { standardLanguage, type Language } from '../preferences';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { accountAuthContext, type AccountAuth } from './accountAuth';
 import { SignInAgeDialog } from './SignInAgeDialog';
+import { clerkProfileName } from './account.mts';
+import { mockPlayers } from '../devPlayerDemo';
 import { hidesSignInAgeDialog, markPendingSignIn, setSignInAgePreference, signInAgePreferenceKey } from './signInAgePreference.mts';
 
 const localizations = { cs: csCZ, de: deDE, en: enUS, es: esES, fr: frFR, ja: jaJP, uk: ukUA };
@@ -43,7 +45,6 @@ function ConfiguredClerk({ publishableKey, children }: { publishableKey: string;
 function ClerkAccount({ children }: { children: ReactNode }) {
   const clerk = useClerk();
   const { sessionId, getToken } = useAuth();
-  const { language } = usePreferences();
   const { isLoaded, isSignedIn, user } = useUser();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AccountAuth['error']>(null);
@@ -64,6 +65,12 @@ function ClerkAccount({ children }: { children: ReactNode }) {
   function closeAgeDialog() {
     awaitingDeclaration.current = false;
     setShowAgeDialog(false);
+  }
+
+  function rememberAgeDeclaration(remember: boolean) {
+    const saved = setSignInAgePreference(remember);
+    setHideAgeDialog(hidesSignInAgeDialog());
+    return saved;
   }
 
   function requestSignIn() {
@@ -89,15 +96,17 @@ function ClerkAccount({ children }: { children: ReactNode }) {
     sessionId: sessionId ?? undefined,
     getToken,
     manageAccount: isSignedIn ? {
-      label: clerkLocalization(language).userButton?.action__manageAccount ?? 'Manage account',
       open: () => clerk.openUserProfile(),
     } : undefined,
-    accountName: user?.fullName || user?.username || discord?.username || undefined,
-    avatarUrl: discord?.imageUrl || (user?.hasImage ? user.imageUrl : undefined),
+    accountName: clerkProfileName(user?.fullName || user?.username || discord?.username) || undefined,
+    avatarUrl: user?.hasImage ? user.imageUrl : discord?.imageUrl,
     discordUsername: discord?.username || undefined,
+    demoYuzuMember: mockPlayers && isSignedIn === true
+      && (user?.username?.toLowerCase() === '.nightware' || discord?.username?.toLowerCase() === '.nightware'),
     busy,
     error,
     hideAgeDialog,
+    rememberAgeDeclaration,
     requestSignIn,
     signInWithAgeDeclaration() {
       if (!canSignIn) return;
@@ -105,8 +114,7 @@ function ClerkAccount({ children }: { children: ReactNode }) {
       else requestSignIn();
     },
     resetAgePreference() {
-      setSignInAgePreference(false);
-      setHideAgeDialog(false);
+      rememberAgeDeclaration(false);
     },
     async signOut() {
       setError(null);
@@ -127,8 +135,7 @@ function ClerkAccount({ children }: { children: ReactNode }) {
     {canSignIn && showAgeDialog && <SignInAgeDialog close={closeAgeDialog} confirm={remember => {
       if (!awaitingDeclaration.current) return;
       closeAgeDialog();
-      setSignInAgePreference(remember);
-      setHideAgeDialog(hidesSignInAgeDialog());
+      rememberAgeDeclaration(remember);
       openDeclaredSignIn();
     }} />}
   </accountAuthContext.Provider>;

@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { InfoPanel } from '../layout/InfoPanel';
 import { PageError } from '../layout/PageError';
 import { PageLayout } from '../layout/PageLayout';
 import { StatusDot } from '../layout/StatusDot';
+import { ServerIcon } from '../layout/ServerIcon';
 import { PlayerYuzuBadge } from '../layout/YuzuBadge';
 import { usePreferences } from '../PreferencesProvider';
 import { useOnlinePlayersSubscription, useServerDirectory } from '../ServerDirectoryProvider';
@@ -42,17 +43,17 @@ async function fetchPlayerList(server: string, signal: AbortSignal): Promise<Pla
   return { status: 'ready', names: data.players };
 }
 
-export function PlayerHead({ name }: { name: string }) {
+export function PlayerHead({ name, loading = 'lazy', skinSrc }: { name: string; loading?: 'eager' | 'lazy'; skinSrc?: string }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
-  const skin = `/api/players?${new URLSearchParams({ profile: '1', skin: name.toLowerCase() })}`;
+  const skin = skinSrc ?? `/api/players?${new URLSearchParams({ profile: '1', skin: name.toLowerCase() })}`;
   return (
     <span className="online-player-head" aria-hidden="true" data-loaded={loaded && !failed}>
       <span>{name.slice(0, 2).toUpperCase()}</span>
       {!failed && <>
-        <img className="online-player-face" src={skin} alt="" loading="lazy"
+        <img className="online-player-face" src={skin} alt="" loading={loading}
           onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-        <img className="online-player-hat" src={skin} alt="" loading="lazy" />
+        <img className="online-player-hat" src={skin} alt="" loading={loading} />
       </>}
     </span>
   );
@@ -102,7 +103,9 @@ function PlayerRow({ player, server, live, summary }: {
         <div className="player-name-status">
           <PlayerStatus player={player} live={live} />
           <a className="online-player-name" data-player={player.name.toLowerCase()}
-            href={playerProfilePath(server, player.name)} onClick={followPageLink}>{player.name}{'pingMillis' in player && player.operator === true && ' (OP)'}</a>
+            href={playerProfilePath(server, player.name)} onClick={followPageLink}>
+            {'pingMillis' in player ? player.displayName ?? player.name : player.name}{'pingMillis' in player && player.operator === true && ' (OP)'}
+          </a>
           <PlayerYuzuBadge server={server} name={player.name} />
         </div>
         {summary ?? <PlayTime minutes={player.playTimeMinutes} />}
@@ -133,9 +136,12 @@ export function PlayerDetails({ player }: { player: PlayerEntry }) {
 
 function CompactPlayerRow({ player, server }: { player: OnlinePlayer; server: string }) {
   return <li className="compact-player-row">
-    <a href={playerProfilePath(server, player.name)} onClick={followPageLink} title={player.name}>
+    <a href={playerProfilePath(server, player.name)} onClick={followPageLink} title={player.displayName ?? player.name}>
       <PlayerHead name={player.name} />
-      <span className="compact-player-name">{player.name}{player.operator === true && ' (OP)'}<PlayerYuzuBadge server={server} name={player.name} /></span>
+      <span className="compact-player-name">
+        <span className="compact-player-label">{player.displayName ?? player.name}{player.operator === true && ' (OP)'}</span>
+        <PlayerYuzuBadge server={server} name={player.name} />
+      </span>
       <PlayerSignal pingMillis={player.pingMillis} compact />
     </a>
   </li>;
@@ -157,40 +163,65 @@ export function CompactPlayerRoster({ server, players = [] }: { server: string; 
 
 type RosterView = OnlinePlayersState | { status: 'denied'; code: 401 | 403 };
 
-export function PlayerServerSelection() {
+function PlayerServerChoices({ exclude }: { exclude?: string }) {
   const { text } = usePreferences();
   const { servers, loaded, unavailable } = useServerDirectory();
-  const options = servers.filter(server => server.access !== 'pending' && server.tabs.includes('players'));
+  const options = servers.filter(server =>
+    server.alias !== exclude && server.access !== 'pending' && server.tabs.includes('players'));
   const message = options.length > 0 ? text.playersSelectServer
     : unavailable ? text.serverOverviewUnavailable
     : loaded ? text.playersNoServers : text.serverOverviewLoading;
 
+  return <>
+    <p>{message}</p>
+    {options.length > 0 && <ul>
+      {options.map(server => <li key={server.alias}>
+        <a className="player-server-choice" href={serverPath(server.alias, 'players')} onClick={followPageLink}>
+          <ServerIcon src={server.logo} />{server.name ?? server.alias}
+        </a>
+      </li>)}
+    </ul>}
+  </>;
+}
+
+export function PlayerServerSelection() {
+  const { text } = usePreferences();
   return <PageLayout>
     <InfoPanel>
       <h1 className="page-layout-title">{text.players}</h1>
-      <p>{message}</p>
-      {options.length > 0 && <ul>
-        {options.map(server => <li key={server.alias}>
-          <a href={serverPath(server.alias, 'players')} onClick={followPageLink}>{server.name ?? server.alias}</a>
-        </li>)}
-      </ul>}
+      <PlayerServerChoices />
     </InfoPanel>
   </PageLayout>;
 }
 
 export function PlayerList({ server }: { server: string }) {
+  const { text } = usePreferences();
+  const { servers } = useServerDirectory();
+  const instance = servers.find(entry => entry.alias === server);
   return <PageLayout>
     <InfoPanel>
-      <PlayerRoster server={server} />
+      {instance && !instance.tabs.includes('players')
+        ? <PlayerDirectory key={server} server={server} entries={[]} live={false} message={<>
+          <p className="online-players-message" role="status" data-state="unavailable">{text.onlinePlayersUnavailable}</p>
+          <PlayerServerChoices exclude={server} />
+        </>} />
+        : <PlayerRoster server={server} />}
     </InfoPanel>
   </PageLayout>;
 }
 
-export function usePlayerRoster(server: string, compact = false) {
+export function usePlayerRoster(server: string, compact = false, visible = true) {
   const { displayLanguage: language } = usePreferences();
   const subscribe = useOnlinePlayersSubscription();
   const [state, setState] = useState<RosterView>({ status: 'loading' });
+  const latest = useRef<RosterView>(state);
+  const show = useRef(visible);
   const [history, setHistory] = useState<PlayerListState>({ status: 'loading' });
+
+  useLayoutEffect(() => {
+    show.current = visible;
+    if (visible) setState(latest.current);
+  }, [visible]);
 
   useEffect(() => {
     if (compact) return;
@@ -206,8 +237,12 @@ export function usePlayerRoster(server: string, compact = false) {
     const request = new AbortController();
     let receivedLive = false;
     let lastRosterAt: number | undefined;
+    function publish(result: RosterView) {
+      latest.current = result;
+      if (show.current) setState(result);
+    }
     function applyBaseline(result: RosterView) {
-      if (!request.signal.aborted && !receivedLive) setState(result);
+      if (!request.signal.aborted && !receivedLive) publish(result);
     }
     void fetch(`/api/players?${new URLSearchParams({ server, online: '1' })}`, { signal: request.signal })
       .then(async response => {
@@ -222,20 +257,19 @@ export function usePlayerRoster(server: string, compact = false) {
     const unsubscribe = subscribe(server, roster => {
       receivedLive = true;
       if (roster.status === 'ready') lastRosterAt = Date.now();
-      setState(roster);
+      publish(roster);
     }, () => {
-      setState(current => {
-        if (!receivedLive || (current.status !== 'ready' && current.status !== 'loading')) return current;
-        const previousPlayers = [...current.previousPlayers ?? []];
-        if (current.status === 'ready') {
-          for (const { name, playTimeMinutes, gameMode, operator, seenCreative, lastSeenHidden } of current.players) {
-            if (playTimeMinutes !== undefined) previousPlayers.push({ name, playTimeMinutes,
-              lastSeenAt: lastSeenHidden ? undefined : lastRosterAt,
-              gameMode, operator, seenCreative });
-          }
+      const current = latest.current;
+      if (!receivedLive || (current.status !== 'ready' && current.status !== 'loading')) return;
+      const previousPlayers = [...current.previousPlayers ?? []];
+      if (current.status === 'ready') {
+        for (const { name, playTimeMinutes, gameMode, operator, seenCreative, lastSeenHidden } of current.players) {
+          if (playTimeMinutes !== undefined) previousPlayers.push({ name, playTimeMinutes,
+            lastSeenAt: lastSeenHidden ? undefined : lastRosterAt,
+            gameMode, operator, seenCreative });
         }
-        return { status: 'unavailable', previousPlayers };
-      });
+      }
+      publish({ status: 'unavailable', previousPlayers });
     });
     return () => {
       request.abort();
@@ -348,9 +382,9 @@ function PlayerDirectory({ server, entries, live, message }: {
   </>;
 }
 
-export function PlayerRoster({ server, compact = false }: { server: string; compact?: boolean }) {
+export function PlayerRoster({ server, compact = false, visible = true }: { server: string; compact?: boolean; visible?: boolean }) {
   const { text } = usePreferences();
-  const { state, history, players, previous } = usePlayerRoster(server, compact);
+  const { state, history, players, previous } = usePlayerRoster(server, compact, visible);
 
   if (!compact && (state.status === 'denied' || history.status === 'restricted')) {
     const code = state.status === 'denied' ? state.code : history.status === 'restricted' ? history.code : 403;
@@ -373,11 +407,16 @@ export function PlayerRoster({ server, compact = false }: { server: string; comp
     : status === 'ready' || status === 'loading' ? 'online-player-sr' : 'compact-roster-status';
   const notice = showNotice
     ? <p className={noticeClass} role="status" data-state={status}>{message}</p> : undefined;
+  const showAlternatives = !hasRows && history.status !== 'loading'
+    && (status === 'offline' || status === 'unavailable' || status === 'disabled');
   return <div className="online-players" data-compact={compact}>
     {compact ? <>
       {notice}
       <CompactPlayerRoster server={server} players={players} />
     </> : <PlayerDirectory key={server} server={server} entries={[...players, ...previous]}
-      live={state.status === 'ready' || state.status === 'offline'} message={notice} />}
+      live={state.status === 'ready' || state.status === 'offline'} message={<>
+        {notice}
+        {showAlternatives && <PlayerServerChoices exclude={server} />}
+      </>} />}
   </div>;
 }

@@ -1,4 +1,4 @@
-export type ServerPage = 'items' | 'players' | 'achievements' | 'quests' | 'ponder';
+export type ServerPage = 'items' | 'players' | 'armory' | 'achievements' | 'quests' | 'ponder';
 
 export const defaultAlias: string;
 export const defaultTabs: readonly ServerPage[];

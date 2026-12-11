@@ -1,9 +1,10 @@
-import { createPortraitAnimation, createPortraitTransition, createShowcaseTurn, distinctPlayerNames, type PortraitArrival } from './portraitAnimation';
-import { portraitCast } from './portraitCast';
+import { createPortraitAnimation, createPortraitTransition, distinctPlayerNames, type PortraitArrival } from './portraitAnimation';
+import { showcaseFormationIndex, showcaseScene } from './showcaseScenes';
+import { portraitCast } from './portraitCast.mts';
 import { createPortraitRenderer } from './renderPortrait';
 import { createWebGLPortraitRenderer } from './renderPortraitWebGL';
 import type { PortraitSkin } from './skinGeometry';
-import { stageWidth, type Actor, type PortraitFrame, type TimedFrame } from './portraitScene';
+import { stageWidth, type Actor, type PortraitFrame, type PortraitNameplate, type PortraitPlayer, type TimedFrame } from './portraitScene';
 
 export async function loadVisitorNames(server: string | undefined, signal: AbortSignal): Promise<string[]> {
   const params = new URLSearchParams({ roster: '1' });
@@ -24,17 +25,12 @@ function nameHash(name: string) {
   return hash >>> 0;
 }
 
-export async function loadPortraitSkin(name: string, signal: AbortSignal, profile = false): Promise<PortraitSkin> {
-  const texture = document.createElement('canvas');
-  texture.width = texture.height = 64;
-  const textureContext = texture.getContext('2d');
-  if (!textureContext) throw new Error('Canvas is unavailable');
-
-  const bundled = portraitCast.find(player => player.name.toLowerCase() === name.toLowerCase());
+export async function loadPortraitSkin(name: string, signal: AbortSignal, profile = false, bundledSkin?: PortraitPlayer): Promise<PortraitSkin> {
+  const bundled = bundledSkin ?? portraitCast.find(player => player.name.toLowerCase() === name.toLowerCase());
   let source = bundled?.skin.href;
   let model = bundled?.model;
   let objectUrl: string | undefined;
-  if (!source) {
+  if (profile || !source) {
     const params = new URLSearchParams({ skin: name });
     if (profile) params.set('profile', '1');
     const response = await fetch(`/api/players?${params}`, {
@@ -46,17 +42,24 @@ export async function loadPortraitSkin(name: string, signal: AbortSignal, profil
     source = objectUrl;
   }
   try {
-    const skin = new Image();
-    skin.src = source;
-    await skin.decode();
-    const legacy = skin.naturalHeight === 32;
-    if (skin.naturalWidth !== 64 || (!legacy && skin.naturalHeight !== 64)) throw new Error(`Invalid Java skin for ${name}`);
-    textureContext.clearRect(0, 0, 64, 64);
-    textureContext.drawImage(skin, 0, 0);
-    return { pixels: textureContext.getImageData(0, 0, 64, 64).data, model: legacy ? 'legacy' : model ?? 'classic' };
+    return await decodePortraitSkin(source, model);
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
+}
+
+export async function decodePortraitSkin(source: string, model: PortraitSkin['model'] = 'classic'): Promise<PortraitSkin> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const legacy = image.naturalHeight === 32;
+  if (image.naturalWidth !== 64 || (!legacy && image.naturalHeight !== 64)) throw new Error('Invalid Java skin');
+  const texture = document.createElement('canvas');
+  texture.width = texture.height = 64;
+  const context = texture.getContext('2d');
+  if (!context) throw new Error('Canvas is unavailable');
+  context.drawImage(image, 0, 0);
+  return { pixels: context.getImageData(0, 0, 64, 64).data, model: legacy ? 'legacy' : model };
 }
 
 export async function playPortrait(
@@ -68,19 +71,30 @@ export async function playPortrait(
   signal: AbortSignal,
   onError: () => void,
   onActor: (name: string, fallback: boolean) => void,
-  { rotateRoster, showcase, still, outgoingCanvas }: {
-    rotateRoster: boolean; showcase: boolean; still: boolean; outgoingCanvas?: HTMLCanvasElement;
+  { rotateRoster, showcaseIndex, still, onShowcaseFrame, bundledShowcase }: {
+    rotateRoster: boolean; showcaseIndex?: number; still: boolean;
+    bundledShowcase?: PortraitPlayer;
+    onShowcaseFrame?: (scene: number, nameplates: PortraitNameplate[] | undefined) => void;
   },
 ) {
-  const loadSkin = (name: string) => loadPortraitSkin(name, signal);
+  const showcase = showcaseIndex !== undefined;
+  const loadSkin = (name: string) => {
+    const localSkin = name === bundledShowcase?.name ? bundledShowcase : undefined;
+    return loadPortraitSkin(name, signal, showcase && !localSkin, localSkin);
+  };
   const names = distinctPlayerNames(players);
   const rolling = !showcase && rotateRoster && names.length > 0;
+  const advances = rolling || (showcase && (!bundledShowcase || names.length > 1));
   const active = new Map<string, PortraitSkin>();
   const cache = new Map<string, PortraitSkin>();
+  let cacheCapacity = 6;
+  const requests = new Map<string, Promise<void>>();
   let fallback: PortraitSkin | undefined;
   let scene = arrival === 'same' ? -1 : 0;
   let timeline: { frame: PortraitFrame; end: number }[];
   let cycleDuration = 0;
+  const frameInterval = matchMedia('(pointer: coarse)').matches ? 67 : 50;
+  const selectShowcaseScene = (index: number) => showcaseScene(names, index, frameInterval, still);
   function loadTimeline(frames: TimedFrame<PortraitFrame>[]) {
     cycleDuration = 0;
     timeline = frames.map(({ frame, duration }) => ({ frame, end: cycleDuration += duration }));
@@ -101,17 +115,35 @@ export async function playPortrait(
     return { pixels: context.getImageData(0, 0, 64, 64).data, model: 'legacy' };
   }
 
-  async function prefetch(name: string) {
+  function prefetch(name: string): Promise<void> {
     const cached = cache.get(name);
     if (cached) {
       cache.delete(name);
       cache.set(name, cached);
-      return;
+      return Promise.resolve();
     }
-    const skin = await loadSkin(name).catch(() => fallback!);
-    if (signal.aborted) return;
-    if (cache.size >= 6) cache.delete(cache.keys().next().value!);
-    cache.set(name, skin);
+    const pending = requests.get(name);
+    if (pending) return pending;
+    const request = loadSkin(name).catch(() => fallback!).then(skin => {
+      if (signal.aborted) return;
+      if (cache.size >= cacheCapacity) cache.delete(cache.keys().next().value!);
+      cache.set(name, skin);
+    }).finally(() => requests.delete(name));
+    requests.set(name, request);
+    return request;
+  }
+
+  function loadShowcaseScene(index: number) {
+    const current = selectShowcaseScene(index);
+    const skins = current.cast.map(name => [name, cache.get(name) ?? active.get(name) ?? fallback!] as const);
+    active.clear();
+    for (const [name, skin] of skins) active.set(name, skin);
+    loadTimeline(current.frames());
+    if (!still) {
+      for (const next of new Set(selectShowcaseScene(index + 1).cast)) {
+        if (!active.has(next)) void prefetch(next);
+      }
+    }
   }
 
   function loadScene() {
@@ -127,28 +159,34 @@ export async function playPortrait(
     if (following !== outgoing && following !== incoming) void prefetch(following);
   }
 
-  if (rolling) {
+  if (showcase) {
+    if (!names.length) return false;
+    scene = showcaseIndex;
+    fallback = missingSkin();
+    const cast = new Set(selectShowcaseScene(scene).cast);
+    cacheCapacity = Math.max(cacheCapacity, new Set(selectShowcaseScene(showcaseFormationIndex).cast).size + 1);
+    await Promise.all(Array.from(cast, prefetch));
+    if (signal.aborted) return;
+    loadShowcaseScene(scene);
+  } else if (rolling) {
     names.sort((a, b) => nameHash(a) - nameHash(b) || a.localeCompare(b, 'en'));
     fallback = missingSkin();
     await Promise.all(names.slice(0, 2).map(prefetch));
     if (signal.aborted) return;
     loadScene();
   } else {
-    const attempts = await Promise.allSettled(names.map(async name => [name, await loadPortraitSkin(name, signal, showcase)] as const));
+    const attempts = await Promise.allSettled(names.map(async name => [name, await loadSkin(name)] as const));
     if (signal.aborted) return;
-    for (const [index, result] of attempts.entries()) {
+    for (const result of attempts) {
       if (result.status === 'fulfilled') active.set(...result.value);
-      else if (showcase) active.set(names[index], fallback ??= missingSkin());
     }
     const useBundledCast = active.size === 0;
-    if (showcase && useBundledCast) throw new Error('Showcase skins are unavailable');
     if (useBundledCast) {
       for (const { name } of portraitCast) active.set(name, await loadSkin(name));
     }
     if (signal.aborted) return;
     const loadedNames = [...active.keys()];
-    loadTimeline(showcase ? loadedNames.flatMap(createShowcaseTurn)
-      : createPortraitAnimation(loadedNames, arrival ?? (useBundledCast ? 'same' : 'next')));
+    loadTimeline(createPortraitAnimation(loadedNames, arrival ?? (useBundledCast ? 'same' : 'next')));
   }
 
   const firstFrame = timeline![0].frame;
@@ -187,6 +225,8 @@ export async function playPortrait(
   }
 
   let announced: string | undefined;
+  let announcedScene = -1;
+  let announcedCount: number | undefined;
   const draw = (frame: PortraitFrame) => {
     let started = measure ? performance.now() : 0;
     if (webGL) {
@@ -213,10 +253,15 @@ export async function playPortrait(
     }
     const actor = frame.actors.reduce<Actor | undefined>((seen, next) =>
       next.x > -24 && next.x < stageWidth + 24 ? next : seen, undefined);
-    if (actor && actor.player !== announced) {
-      const name = actor.player;
+    const name = frame.spotlight ?? actor?.player;
+    if (name && name !== announced) {
       announced = name;
       onActor(name, !!fallback && active.get(name) === fallback);
+    }
+    if (showcase && (announcedScene !== scene || announcedCount !== frame.nameplates?.length)) {
+      announcedScene = scene;
+      announcedCount = frame.nameplates?.length;
+      onShowcaseFrame?.(scene, frame.nameplates);
     }
   };
 
@@ -230,23 +275,6 @@ export async function playPortrait(
   let timeout: number | undefined;
   let animationFrame: number | undefined;
   let painted = firstFrame;
-  const outgoingContext = !still ? outgoingCanvas?.getContext('2d') : undefined;
-  let fades: Animation[] = [];
-
-  function crossfade() {
-    if (!outgoingCanvas || !outgoingContext || !canvas.parentElement) return;
-    for (const fade of fades) fade.cancel();
-    // Copy the WebGL frame immediately after drawing, before its back buffer is cleared.
-    if (webGL) draw(painted);
-    outgoingContext.clearRect(0, 0, outgoingCanvas.width, outgoingCanvas.height);
-    outgoingContext.drawImage(webGL ? webGLCanvas : canvas, 0, 0);
-    const timing = { duration: 420, easing: 'ease-in-out' };
-    fades = [
-      outgoingCanvas.animate([{ opacity: 1 }, { opacity: 0 }], timing),
-      canvas.parentElement.animate([{ opacity: 0 }, { opacity: 1 }], timing),
-    ];
-  }
-
   function cancelDraw() {
     window.clearTimeout(timeout);
     if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame);
@@ -256,23 +284,24 @@ export async function playPortrait(
     if (!running || signal.aborted) return;
     const now = performance.now();
     try {
-      if (rolling && now - startedAt >= cycleDuration) {
+      if (advances && now - startedAt >= cycleDuration) {
         scene++;
-        loadScene();
+        if (showcase) loadShowcaseScene(scene);
+        else loadScene();
         startedAt = now;
       }
       const elapsed = (now - startedAt) % cycleDuration;
       const entry = timeline.find(({ end }) => end > elapsed)!;
       if (entry.frame !== painted) {
-        if (showcase && painted.actors[0]?.player !== entry.frame.actors[0]?.player) crossfade();
         draw(entry.frame);
         painted = entry.frame;
       }
       const delay = now + entry.end - elapsed - performance.now();
-      if (delay > 50) {
+      // Wait until near the next frame instead of polling at the display refresh rate.
+      if (delay > 16) {
         timeout = window.setTimeout(() => {
           animationFrame = window.requestAnimationFrame(drawNext);
-        }, delay - 16);
+        }, delay - 8);
       } else {
         animationFrame = window.requestAnimationFrame(drawNext);
       }
@@ -291,7 +320,7 @@ export async function playPortrait(
       startedAt = now - pausedAt;
       drawNext();
     } else {
-      pausedAt = rolling ? Math.min(now - startedAt, cycleDuration) : (now - startedAt) % cycleDuration;
+      pausedAt = advances ? Math.min(now - startedAt, cycleDuration) : (now - startedAt) % cycleDuration;
     }
   }
 
@@ -302,7 +331,6 @@ export async function playPortrait(
 
   signal.addEventListener('abort', () => {
     cancelDraw();
-    for (const fade of fades) fade.cancel();
     observer?.disconnect();
   }, { once: true });
 

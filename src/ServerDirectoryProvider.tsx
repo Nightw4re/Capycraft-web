@@ -3,6 +3,7 @@ import { liveUpdatesPath, serverDirectoryPath, type CatalogSubscription, type Ca
 import { applyDirectoryPatch, directorySubscription, isServerList } from './directoryUpdates.mts';
 import { readOnlinePlayersState, type OnlinePlayersState } from './onlinePlayers.mts';
 import type { ServerSummary } from './serverDirectoryTypes';
+import { mockPlayers } from './devPlayerDemo';
 
 type Directory = { servers?: readonly ServerSummary[]; unavailable: boolean };
 const context = createContext<Directory>({ unavailable: false });
@@ -33,7 +34,9 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
   const connection = useRef<WebSocket>(undefined);
   const selection = useRef<CatalogSubscription>(undefined);
   const sentCatalog = useRef<string>(undefined);
-  const playersSelection = useRef<{ request: PlayersSubscription; update: Parameters<SubscribePlayers>[1]; disconnect: () => void }>(undefined);
+  const playersSelections = useRef(new Map<number, {
+    request: PlayersSubscription; update: Parameters<SubscribePlayers>[1]; disconnect: () => void;
+  }>());
   const nextSubscription = useRef(0);
 
   const sendSubscription = useCallback(() => {
@@ -48,13 +51,12 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const subscribePlayers = useCallback<SubscribePlayers>((server, update, disconnect) => {
-    const request = { players: server, subscription: ++nextSubscription.current };
-    playersSelection.current = { request, update, disconnect };
+    if (mockPlayers) return () => {};
+    const request = { players: server, subscription: ++nextSubscription.current, concurrent: true as const };
+    playersSelections.current.set(request.subscription, { request, update, disconnect });
     sendPlayersSubscription(request);
     return () => {
-      if (playersSelection.current?.request !== request) return;
-      playersSelection.current = undefined;
-      sendPlayersSubscription({ ...request, players: null });
+      if (playersSelections.current.delete(request.subscription)) sendPlayersSubscription({ ...request, players: null });
     };
   }, [sendPlayersSubscription]);
 
@@ -77,9 +79,10 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
     let timeout: number | undefined;
     let delay = 1_000;
     let receivedLiveDirectory = false;
+    let baselineSettled = false;
     let disconnected = false;
     const baseline = new AbortController();
-    void fetch(serverDirectoryPath, { signal: baseline.signal })
+    void fetch(serverDirectoryPath, { signal: AbortSignal.any([baseline.signal, AbortSignal.timeout(5000)]) })
       .then(async response => {
         if (!response.ok) return;
         const data = await response.json();
@@ -87,7 +90,13 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
           setDirectory(disconnected ? markDirectoryUnavailable(data.servers) : { servers: data.servers, unavailable: false });
         }
       })
-      .catch(() => { /* The live connection can still supply the directory. */ });
+      .catch(() => { /* The live connection can still supply the directory. */ })
+      .finally(() => {
+        baselineSettled = true;
+        if (!baseline.signal.aborted && disconnected) {
+          setDirectory(current => current.unavailable ? current : markDirectoryUnavailable(current.servers));
+        }
+      });
 
     function connect() {
       const socket = new WebSocket(url);
@@ -95,9 +104,10 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
       connection.current = socket;
       timeout = window.setTimeout(() => socket.close(), 5_000);
       socket.addEventListener('open', () => {
+        if (mockPlayers) window.clearTimeout(timeout);
         socket.send(JSON.stringify(directorySubscription));
         sendSubscription();
-        if (playersSelection.current) sendPlayersSubscription(playersSelection.current.request);
+        for (const { request } of playersSelections.current.values()) sendPlayersSubscription(request);
       });
       socket.addEventListener('message', event => {
         if (connection.current !== socket || socket.readyState !== WebSocket.OPEN || typeof event.data !== 'string') return;
@@ -106,6 +116,7 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
           socket.close();
           return;
         }
+        if (mockPlayers && (update?.type === 'servers' || update?.type === 'servers-patch')) return;
         if (update?.type === 'servers') {
           if (!isServerList(update.servers)) {
             socket.close();
@@ -130,8 +141,8 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
         }
         if (update?.type === 'catalog' && update.server === selection.current?.server) setCatalog(update);
         if (update?.type === 'players') {
-          const selected = playersSelection.current;
-          if (selected && selected.request.players === update.server && selected.request.subscription === update.subscription) {
+          const selected = playersSelections.current.get(update.subscription);
+          if (selected?.request.players === update.server) {
             const roster = readOnlinePlayersState(update.roster);
             if (roster) selected.update(roster);
           }
@@ -141,11 +152,11 @@ export function ServerDirectoryProvider({ children }: { children: ReactNode }) {
         if (connection.current !== socket) return;
         connection.current = undefined;
         sentCatalog.current = undefined;
-        disconnected = true;
+        disconnected = !mockPlayers;
         window.clearTimeout(timeout);
         setCatalog(undefined);
-        playersSelection.current?.disconnect();
-        setDirectory(current => markDirectoryUnavailable(current.servers));
+        for (const { disconnect } of playersSelections.current.values()) disconnect();
+        if (!mockPlayers) setDirectory(current => current.servers || baselineSettled ? markDirectoryUnavailable(current.servers) : current);
         retry = window.setTimeout(connect, delay);
         delay = Math.min(delay * 2, 30_000);
       });

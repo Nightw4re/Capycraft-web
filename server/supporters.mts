@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
+import { createHmac, randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ClerkClient } from '@clerk/backend';
-import { supportersPath, type SupportersFeed } from '../src/supporters.mts';
+import { supporterAvatarPath, supportersPath, type SupporterProfile, type SupportersFeed } from '../src/supporters.mts';
+import { clerkProfileName, minecraftUsernamePattern } from '../src/auth/account.mts';
 
 export { supportersPath };
 
@@ -15,13 +17,53 @@ export { supportersPath };
  * The site matches those IDs to Capycraft accounts through the Discord account connected in Clerk.
  * Only Discord IDs travel between the services; the bot token stays with Capybot.
  */
-type ClerkAccount = { userId: string; discordId: string; name: string };
+type ClerkAccount = { userId: string; discordId: string; name: string; avatar?: string };
 export type SupporterStatus = { yuzu: boolean; showInThanks: boolean };
 
 const discordIdPattern = /^\d{17,20}$/;
 const yuzuTtl = 30_000;
 const clerkTtl = 5 * 60_000;
 const feedTtl = 60_000;
+const avatarHosts = new Set(['img.clerk.com', 'images.clerk.dev', 'cdn.discordapp.com', 'media.discordapp.net']);
+const avatarMedia = /^image\/(?:png|jpeg|webp|gif|avif)$/i;
+const avatarLimit = 1024 * 1024;
+
+function avatarSource(value?: string) {
+  if (!value || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol === 'https:' && avatarHosts.has(url.hostname) && !url.username && !url.password && !url.port) return url.href;
+}
+
+async function serveAvatar(source: string | undefined, request: IncomingMessage, response: ServerResponse) {
+  if (!source) return response.writeHead(404, { 'Cache-Control': 'no-store' }).end();
+  try {
+    const image = await fetch(source, { redirect: 'error', signal: AbortSignal.timeout(4000) });
+    const type = image.headers.get('Content-Type');
+    if (!image.ok || !type || !avatarMedia.test(type) || !image.body
+      || Number(image.headers.get('Content-Length')) > avatarLimit) {
+      await image.body?.cancel();
+      return response.writeHead(502, { 'Cache-Control': 'no-store' }).end();
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const reader = image.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > avatarLimit) {
+        await reader.cancel();
+        return response.writeHead(502, { 'Cache-Control': 'no-store' }).end();
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return response.writeHead(200, {
+      'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Content-Length': size,
+    }).end(request.method === 'HEAD' ? undefined : Buffer.concat(chunks, size));
+  } catch {
+    return response.writeHead(502, { 'Cache-Control': 'no-store' }).end();
+  }
+}
 
 export function parseYuzuFile(text: string): Set<string> {
   const value: unknown = JSON.parse(text);
@@ -31,9 +73,7 @@ export function parseYuzuFile(text: string): Set<string> {
 }
 
 /** Display name for the thank-you list: the same order the header uses, trimmed to plain text. */
-export function displayName(name: string | null | undefined): string {
-  return (name ?? '').replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 40);
-}
+export const displayName = clerkProfileName;
 
 export function createSupporters(database: DatabaseSync, clerk: ClerkClient | null,
   file = process.env.CAPYCRAFT_YUZU_FILE?.trim() || '/var/lib/capy-shared/yuzu-club.json') {
@@ -51,7 +91,9 @@ export function createSupporters(database: DatabaseSync, clerk: ClerkClient | nu
 
   let yuzu: { at: number; ids: Set<string> } | undefined;
   let accounts: { at: number; list: ClerkAccount[] } | undefined;
-  let feed: { at: number; body: string } | undefined;
+  const avatarSecret = randomBytes(32);
+  let feed: { at: number; body: string; avatars: Map<string, string> } | undefined;
+  let pending: ReturnType<typeof buildFeed> | undefined;
 
   async function yuzuIds(): Promise<Set<string>> {
     if (yuzu && Date.now() - yuzu.at < yuzuTtl) return yuzu.ids;
@@ -75,7 +117,9 @@ export function createSupporters(database: DatabaseSync, clerk: ClerkClient | nu
           const discord = user.externalAccounts.find(account => account.provider.replace(/^oauth_/, '') === 'discord');
           if (!discord || !discordIdPattern.test(discord.providerUserId)) continue;
           const name = displayName(user.fullName || user.username || discord.username);
-          list.push({ userId: user.id, discordId: discord.providerUserId, name });
+          const image = user.hasImage ? user.imageUrl : discord.imageUrl;
+          const avatar = avatarSource(image);
+          list.push({ userId: user.id, discordId: discord.providerUserId, name, avatar });
         }
         if (page.data.length < 500) break;
       }
@@ -98,25 +142,55 @@ export function createSupporters(database: DatabaseSync, clerk: ClerkClient | nu
 
   function setShowInThanks(userId: string, show: boolean) {
     setPreference.run(userId, show ? 1 : 0);
+    invalidate();
+  }
+
+  let generation = 0;
+  function invalidate() {
+    generation++;
     feed = undefined;
   }
 
-  async function buildFeed(): Promise<SupportersFeed> {
+  async function buildFeed() {
     const ids = await yuzuIds();
     const members = (await clerkAccounts()).filter(a => ids.has(a.discordId));
     const memberIds = new Set(members.map(a => a.userId));
-    const thanks = members
-      .filter(a => a.name && getPreference.get(a.userId)?.show_in_thanks === 1)
-      .map(a => a.name)
-      .sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' }));
-    const players: Record<string, string[]> = {};
-    listLinks ??= database.prepare('SELECT clerk_user_id, server, name FROM minecraft_account_links');
-    for (const link of listLinks.all() as { clerk_user_id: string; server: string; name: string }[]) {
-      if (!memberIds.has(link.clerk_user_id)) continue;
+    const players: Record<string, string[]> = Object.create(null);
+    const linksByUser = new Map<string, { name: string; uuid: string }[]>();
+    listLinks ??= database.prepare("SELECT clerk_user_id, server, uuid, name FROM minecraft_public_identity_links ORDER BY attempt_id = '', server");
+    for (const link of listLinks.all() as { clerk_user_id: string; server: string; name: string; uuid: string }[]) {
+      if (!memberIds.has(link.clerk_user_id) || !minecraftUsernamePattern.test(link.name)) continue;
       (players[link.server] ??= []).push(link.name.toLowerCase());
+      const links = linksByUser.get(link.clerk_user_id) ?? [];
+      links.push(link);
+      linksByUser.set(link.clerk_user_id, links);
     }
     for (const names of Object.values(players)) names.sort();
-    return { thanks: [...new Set(thanks)], players };
+    const profiles: SupporterProfile[] = [];
+    const showcase = new Set<string>();
+    const avatars = new Map<string, string>();
+    const getIdentity = database.prepare(`SELECT p.profile, c.profile_uuid, c.showcase_uuid
+      FROM capycraft_accounts a LEFT JOIN capycraft_account_preferences p USING (clerk_user_id)
+      LEFT JOIN minecraft_identity_choices c USING (clerk_user_id) WHERE a.clerk_user_id = ?`);
+    for (const member of members) {
+      if (getPreference.get(member.userId)?.show_in_thanks !== 1) continue;
+      const links = linksByUser.get(member.userId) ?? [];
+      const identity = getIdentity.get(member.userId);
+      const minecraft = (identity?.profile_uuid ? links.find(link => link.uuid === identity.profile_uuid) : links[0])?.name;
+      const character = (links.find(link => link.uuid === identity?.showcase_uuid) ?? links[0])?.name;
+      if (character) showcase.add(character.toLowerCase());
+      if (minecraft && identity?.profile === 'minecraft') {
+        profiles.push({ name: minecraft, identity: 'minecraft' });
+      } else if (member.name) {
+        const key = createHmac('sha256', avatarSecret).update(member.userId).digest('hex');
+        const avatar = member.avatar ? `${supportersPath}?avatar=${key}` : undefined;
+        if (avatar && member.avatar) avatars.set(avatar, member.avatar);
+        profiles.push({ name: member.name, identity: 'clerk', avatar });
+      }
+    }
+    profiles.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+    const value: SupportersFeed = { thanks: [...new Set(profiles.map(profile => profile.name))], players, profiles, showcase: [...showcase] };
+    return { at: Date.now(), body: JSON.stringify(value), avatars };
   }
 
   async function serve(request: IncomingMessage, response: ServerResponse) {
@@ -127,12 +201,20 @@ export function createSupporters(database: DatabaseSync, clerk: ClerkClient | nu
       return;
     }
     try {
-      if (!feed || Date.now() - feed.at > feedTtl) feed = { at: Date.now(), body: JSON.stringify(await buildFeed()) };
+      while (!feed || Date.now() - feed.at > feedTtl) {
+        const revision = generation;
+        pending ??= buildFeed().finally(() => { pending = undefined; });
+        const result = await pending;
+        if (generation === revision) feed = result;
+      }
+      if (request.url && supporterAvatarPath.test(request.url)) {
+        return await serveAvatar(feed.avatars.get(request.url), request, response);
+      }
       response.writeHead(200).end(request.method === 'HEAD' ? undefined : feed.body);
     } catch {
       response.writeHead(503).end(JSON.stringify({ error: 'supporters_unavailable' }));
     }
   }
 
-  return { serve, status, setShowInThanks };
+  return { serve, status, setShowInThanks, invalidate };
 }

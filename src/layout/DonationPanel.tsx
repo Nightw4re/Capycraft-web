@@ -1,22 +1,16 @@
 import { useEffect, useId, useState } from 'react';
-import { useAccountAuth } from '../auth/accountAuth';
 import { usePreferences } from '../PreferencesProvider';
+import { ProfileAvatar } from '../auth/ProfileAvatar';
+import { siteUpdates } from '../locales/siteUpdates';
+import { isShowcaseHost, showcaseHost } from '../portrait/showcaseHost';
+import { paymentMethods, type DonationSummary } from '../donations.mts';
+import type { SupporterProfile } from '../supporters.mts';
+import { ContributionDialog } from './ContributionDialog';
 import { InfoPanel } from './InfoPanel';
 import { useSupporters, YuzuIcon } from './YuzuBadge';
 import './donation-panel.css';
 
-const revolutDonateUrl = 'https://revolut.me/nugwa628';
-
-export type DonationSummary = {
-  month: string;
-  monthlyCost: number;
-  currency: string;
-  costLabel: string;
-  received: number;
-  carriedOver: number;
-  covered: number;
-  donateUrl: string | null;
-};
+export type { DonationSummary } from '../donations.mts';
 
 export function isDonationSummary(value: unknown): value is DonationSummary {
   const v = value as Partial<DonationSummary> | null;
@@ -27,13 +21,12 @@ export function isDonationSummary(value: unknown): value is DonationSummary {
 
 /** Server-cost tracker. The fallback stays visible when its data is unavailable. */
 export function DonationPanel({ initial }: { initial?: DonationSummary }) {
-  const { text, displayLanguage } = usePreferences();
+  const { text, language, displayLanguage } = usePreferences();
+  const labels = siteUpdates(language);
   const [summary, setSummary] = useState<DonationSummary | null | undefined>(initial);
-  const { thanks } = useSupporters();
-  const [previewThanks, setPreviewThanks] = useState<string[]>([]);
+  const { thanks, profiles } = useSupporters();
+  const [dialogOpen, setDialogOpen] = useState(false);
   const thanksId = useId();
-  const auth = useAccountAuth();
-  const discordName = auth.signedIn ? auth.discordUsername : undefined;
 
   useEffect(() => {
     if (initial) return;
@@ -49,25 +42,18 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
     return () => controller.abort();
   }, [initial]);
 
-  useEffect(() => {
-    if (!import.meta.env.DEV || thanks.length) return;
-    const loadPreview = import.meta.glob<unknown>('/data/supporter-thanks-preview.json', { import: 'default' })
-      ['/data/supporter-thanks-preview.json'];
-    let active = true;
-    void loadPreview?.().then(names => {
-      if (active && Array.isArray(names) && names.every(name => typeof name === 'string')) setPreviewThanks(names);
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [thanks.length]);
-
-  if (summary === undefined) return null;
   const format = (amount: number | undefined) => !summary || amount === undefined ? '—' :
     new Intl.NumberFormat(displayLanguage, {
       style: 'currency', currency: summary.currency, maximumFractionDigits: amount % 1 ? 2 : 0,
     }).format(amount);
   const percent = summary ? Math.min(100, Math.round(summary.covered / summary.monthlyCost * 100)) : null;
   const cost = format(summary?.monthlyCost);
-  const thankYouNames = thanks.length ? thanks : previewThanks;
+  const thankYouProfiles: readonly SupporterProfile[] = profiles?.length ? profiles
+    : thanks.map(name => ({ name, identity: 'clerk' }));
+  const displayedProfiles: readonly SupporterProfile[] = [
+    { name: showcaseHost.name, identity: 'minecraft' },
+    ...thankYouProfiles.filter(({ name }) => !isShowcaseHost(name)),
+  ];
 
   return (
     <InfoPanel title={text.supportTitle} accentHeading>
@@ -83,24 +69,28 @@ export function DonationPanel({ initial }: { initial?: DonationSummary }) {
           <div className="donation-progress-fill" style={{ inlineSize: `${percent}%` }} />
         </div> : <div className="donation-progress-track" aria-hidden="true" />}
         {summary && summary.carriedOver > 0 && <p className="donation-progress-note">{text.supportCarried(format(summary.carriedOver))}</p>}
-        {!summary && <p className="donation-progress-note">{text.supportUnavailable}</p>}
+      {summary === null && <p className="donation-progress-note">{text.supportUnavailable}</p>}
       </div>
       <p className="donation-no-perks">{text.supportNoPerks}</p>
       <p className="donation-no-perks">{text.supportRole}</p>
-      {(!summary || summary.donateUrl) ? <div className="donation-action">
-        <p className="donation-claim">{discordName
-          ? text.supportClaimNamed('\u0000').split('\u0000').flatMap((part, i) => i ? [<strong key={i}>{discordName}</strong>, part] : [part])
-          : text.supportClaim}</p>
-        {summary?.donateUrl
-          ? <div className="donation-buttons">
-            <a className="donation-button" href={summary.donateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonate}</a>
-            <a className="donation-button" href={revolutDonateUrl} target="_blank" rel="noopener noreferrer">{text.supportDonateRevolut}</a>
-          </div>
-          : <button className="donation-button" type="button" disabled>{text.supportDonate}</button>}
-      </div> : <p className="donation-progress-note">{text.supportSoon}</p>}
+      <button className="donation-button" type="button" aria-haspopup="dialog" onClick={() => setDialogOpen(true)}>
+        {labels.support}
+      </button>
+      {dialogOpen && <ContributionDialog payments={paymentMethods(summary?.payments, summary?.donateUrl)}
+        preview={import.meta.env.DEV}
+        paypalExampleFeeCents={summary?.paypalExampleFeeCents}
+        revolutLogo={summary?.revolutLogo}
+        onClose={() => setDialogOpen(false)} />}
       <section className="donation-thanks" aria-labelledby={thanksId}>
         <h3 id={thanksId}><YuzuIcon />{text.thanksTitle}</h3>
-        {thankYouNames.length > 0 && <ul role="list">{thankYouNames.map(name => <li key={name}>{name}</li>)}</ul>}
+        <ul role="list">
+          {displayedProfiles.map(({ name, identity, avatar }, index) =>
+            <li key={`${identity}/${name}/${index}`}>
+              <ProfileAvatar minecraft={identity === 'minecraft'} name={name} src={avatar}
+                skinSrc={isShowcaseHost(name) ? showcaseHost.skin.href : undefined} />
+              <span>{name}</span>
+            </li>)}
+        </ul>
       </section>
     </InfoPanel>
   );

@@ -18,10 +18,12 @@ import { catalogSubdirectory } from './src/minecraftServers.mjs';
 import { accountPath } from './src/auth/account.mts';
 import { modLicensesPath } from './src/about/modLicenses.mts';
 import { leaderboardPath } from './src/leaderboard.mts';
+import { devPlayerFixtures } from './scripts/devPlayers.mts';
+import { armoryPath } from './src/equipment/armory.mts';
 
 const apiOrigin = 'http://127.0.0.1:8787';
 const apiPaths = [serverDirectoryPath, '/api/players', achievementsPath, questsPath, ponderPath, itemSearchPath,
-  itemRecipeUsesPath, modLicensesPath, leaderboardPath, '/api/donations', '/api/supporters'];
+  itemRecipeUsesPath, modLicensesPath, leaderboardPath, armoryPath, '/api/donations', '/api/supporters'];
 const proxy = {
   [`^${accountPath}(?:\\?|$)`]: { target: apiOrigin, xfwd: true },
   [`^${liveUpdatesPath}$`]: { target: apiOrigin, ws: true },
@@ -29,7 +31,7 @@ const proxy = {
   [`^(?:${apiPaths.join('|')})(?:\\?|$)`]: apiOrigin,
 };
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command, isPreview }) => {
   const env = loadEnv(mode, import.meta.dirname, 'CAPYCRAFT_');
   const instancesRoot = instanceDirectory(env.CAPYCRAFT_INSTANCE_DIR, import.meta.dirname);
   const inbox = resolve(import.meta.dirname, env.CAPYCRAFT_ITEM_IMPORT_DIR?.trim() || 'data/item-imports');
@@ -38,9 +40,13 @@ export default defineConfig(({ mode }) => {
   const privatePatterns = [inbox, instancesRoot, databaseDirectory, importLogDirectory]
     .map(path => `${normalizePath(path).replace(/[[\]{}()*?!+@]/g, '\\$&')}/**`);
   const databaseFiles = ['**/*.sqlite', '**/*.sqlite-*'];
+  const mockPlayers = command === 'serve' && !isPreview && mode === 'development'
+    && env.CAPYCRAFT_DEV_MOCK_PLAYERS === '1';
   return {
     base: '/',
-    plugins: [react(), sceneWebp(import.meta.dirname), offlinePage(import.meta.dirname), {
+    define: { __CAPYCRAFT_DEV_MOCK_PLAYERS__: JSON.stringify(mockPlayers) },
+    plugins: [react(), sceneWebp(import.meta.dirname), offlinePage(import.meta.dirname),
+      ...(mockPlayers ? [devPlayerFixtures(loadInstances(instancesRoot))] : []), {
       name: 'capycraft-item-pages',
       configureServer(server) {
         const instances = loadInstances(instancesRoot);

@@ -1,13 +1,15 @@
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import copyIcon from '../../assets/pixel-copy-papers.png';
 import { useNotifications } from '../notifications/Notifications';
 import { usePreferences } from '../PreferencesProvider';
 import type { StandardLanguage } from '../preferences';
 import type { ServerPerformance, ServerStatus } from '../serverDirectoryTypes';
-import { worldGameTimeTenthsOfDay } from '../directoryUpdates.mts';
+import { formatWorldAge } from './worldAge.mts';
+import { siteUpdates } from '../locales/siteUpdates';
 import { parseMinecraftMotd } from './minecraftMotd';
 import { followPageLink } from '../navigation';
-import { StatusDot } from './StatusDot';
+import { ServerIcon } from './ServerIcon';
+import { ServerHint, StatusDot } from './StatusDot';
 import './server-card.css';
 
 export type MinecraftServer = {
@@ -53,7 +55,10 @@ export function ServerCard({ server, titleHref, active, children, details, compa
   server: MinecraftServer; titleHref?: string; active?: boolean; children?: ReactNode; compact?: boolean;
   details?: { label: string; expanded: boolean; onToggle: () => void; content: ReactNode };
 }) {
-  const { displayLanguage: language, text } = usePreferences();
+  const { displayLanguage: language, language: siteLanguage, text } = usePreferences();
+  const [opened, setOpened] = useState(false);
+  const [informationExpanded, setInformationExpanded] = useState(false);
+  if (details?.expanded && !opened) setOpened(true);
   const { address, motd, name, players, uptimeMinutes, totalUptimeMinutes, worldGameTimeTicks,
     performance, status, lastSeenAt, modpack } = server;
   const nameId = useId();
@@ -62,16 +67,20 @@ export function ServerCard({ server, titleHref, active, children, details, compa
   const formatMetric = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const copyLabel = text.copyServerAddress(name);
   const motdParts = motd ? parseMinecraftMotd(motd) : [];
-  const logo = server.logo && <img className="server-card-logo-art" src={server.logo} width={44} height={44} alt="" loading="lazy" />;
+  const showDescription = !compact && motdParts.some(part => part.text.trim());
+  const showModpack = !compact && !!modpack;
+  const expanded = details?.expanded ?? informationExpanded;
+  const logo = <ServerIcon className="server-card-logo-art" src={server.logo} size={44} />;
   const lastSeen = lastSeenAt !== undefined && (status === 'offline' || status === 'unavailable') ? new Date(lastSeenAt) : undefined;
   const displayedUptime = totalUptimeMinutes ?? uptimeMinutes;
   const displayedPlayers = players?.current ?? (compact ? undefined : players?.lastKnown);
   const Heading = compact ? 'h2' : 'h3';
-  const worldGameDays = worldGameTimeTicks === undefined ? undefined
-    : new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'narrow', maximumFractionDigits: 1 })
-      .format(worldGameTimeTenthsOfDay(worldGameTimeTicks) / 10);
-  const showPerformance = !compact && status === 'ready' && performance
-    && (performance.tps !== undefined || performance.mspt !== undefined || performance.msptP95 !== undefined);
+  const worldAge = worldGameTimeTicks === undefined ? undefined : formatWorldAge(worldGameTimeTicks, language);
+  const { worldAge: worldAgeLabel, totalOnline } = siteUpdates(siteLanguage);
+  const uptimeLabel = totalUptimeMinutes === undefined ? text.serverUptime : totalOnline;
+  const metrics = status === 'ready' ? performance : undefined;
+  const metric = (value: number | undefined, unit = '') =>
+    value === undefined ? unavailableStat : formatMetric.format(value) + unit;
 
   async function copyAddress() {
     if (!address) return;
@@ -86,14 +95,14 @@ export function ServerCard({ server, titleHref, active, children, details, compa
   return (
     <article className="server-card" data-compact={compact || undefined} aria-labelledby={nameId}>
       <div className="server-card-header">
-        {logo && (address ? (
+        {address ? (
           <button className="server-card-logo" type="button" aria-label={copyLabel} title={copyLabel} onClick={copyAddress}>
             {logo}
             <span className="server-card-logo-copy" aria-hidden="true">
               <img src={copyIcon} width={24} height={24} alt="" loading="lazy" />
             </span>
           </button>
-        ) : <span className="server-card-logo">{logo}</span>)}
+        ) : <span className="server-card-logo">{logo}</span>}
         <div className="server-card-heading">
           <div className="server-card-title">
             {status && <StatusDot status={status} label={text.serverStatusLabel} statusText={text.serverStatus[status]}
@@ -105,44 +114,17 @@ export function ServerCard({ server, titleHref, active, children, details, compa
             <Heading id={nameId}>{titleHref
               ? <a href={titleHref} onClick={followPageLink} aria-current={active ? 'true' : undefined}>{name}</a>
               : name}</Heading>
-            {details && <button className="server-card-disclosure" type="button" aria-label={details.label}
-              title={details.label} aria-expanded={details.expanded} aria-controls={nameId + '-details'}
-              onClick={details.onToggle} />}
+            <button className="server-card-disclosure" type="button"
+              aria-label={details?.label ?? `${name} · ${text.information}`}
+              title={text.information} aria-expanded={expanded} aria-controls={nameId + '-details'}
+              onClick={details?.onToggle ?? (() => setInformationExpanded(current => !current))} />
           </div>
-          {!compact && motdParts.some(part => part.text.trim()) && <p className="server-card-motd">
+          {showDescription && <p className="server-card-motd">
             {motdParts.map(part => <span key={part.start} style={part.style}>{part.text}</span>)}
           </p>}
-          {!compact && modpack && <p className="server-card-modpack"><span>{text.serverModpack}</span> {modpack}</p>}
+          {showModpack && <p className="server-card-modpack"><span>{text.serverModpack}</span> {modpack}</p>}
         </div>
       </div>
-
-      <dl className="server-card-stats">
-        <div>
-          <dt>{text.serverPlayers}</dt>
-          <dd>{displayedPlayers === undefined ? unavailableStat : formatNumber.format(displayedPlayers)}
-            {players?.max !== undefined && ` / ${formatNumber.format(players.max)}`}</dd>
-        </div>
-        {!compact && !server.uptimeUnavailable && <div>
-          <dt>{totalUptimeMinutes === undefined ? text.serverUptime : text.serverTotalUptime}</dt>
-          <dd>{displayedUptime === undefined ? unavailableStat : formatDuration(displayedUptime, language)}</dd>
-        </div>}
-        {!compact && worldGameDays !== undefined && <div>
-          <dt>{text.serverWorldPlayTime}</dt>
-          <dd>{worldGameDays}</dd>
-        </div>}
-      </dl>
-      {showPerformance && <div className="server-card-performance">
-        <dl className="server-card-stats">
-          {performance.tps !== undefined && <div><dt>TPS</dt><dd>{formatMetric.format(performance.tps)}</dd></div>}
-          {performance.mspt !== undefined && <div><dt>MSPT</dt><dd>{formatMetric.format(performance.mspt)} ms</dd></div>}
-          {performance.msptP95 !== undefined && <div><dt>MSPT p95</dt><dd>{formatMetric.format(performance.msptP95)} ms</dd></div>}
-        </dl>
-        {(performance.mspt !== undefined || performance.msptP95 !== undefined) &&
-          <details className="server-card-performance-help">
-            <summary aria-label={`${text.information} · MSPT`}>?</summary>
-            <p>{tickPerformanceHelp[language]}</p>
-          </details>}
-      </div>}
 
       {address && <div className="server-card-connection" role="group" aria-labelledby={nameId + '-address'}>
         <span className="server-card-address-label" id={nameId + '-address'}>{text.serverAddress}</span>
@@ -158,9 +140,38 @@ export function ServerCard({ server, titleHref, active, children, details, compa
         </div>
       </div>}
       {children}
-      {details && <div id={nameId + '-details'} hidden={!details.expanded}>
-        {details.expanded && details.content}
-      </div>}
+      <div className="server-card-details" id={nameId + '-details'} hidden={!expanded}>
+        {expanded && (
+          <dl className="server-card-stats" data-grid={!compact || undefined}>
+            <div>
+              <dt title={compact ? undefined : text.serverPlayers}>{text.serverPlayers}</dt>
+              <dd>{displayedPlayers === undefined ? unavailableStat : formatNumber.format(displayedPlayers)}
+                {players?.max !== undefined && ` / ${formatNumber.format(players.max)}`}</dd>
+            </div>
+            {!compact && !server.uptimeUnavailable && <div>
+              <dt title={uptimeLabel}>{uptimeLabel}</dt>
+              <dd>{displayedUptime === undefined ? unavailableStat : formatDuration(displayedUptime, language)}</dd>
+            </div>}
+            {!compact && !server.uptimeUnavailable && <>
+              <div>
+                <dt title={worldAgeLabel}>{worldAgeLabel}</dt>
+                <dd data-world-ticks={worldGameTimeTicks}>{worldAge ? <ServerHint className="server-card-world-age"
+                  label={worldAge.compact} description={worldAge.precise}>{worldAge.compact}</ServerHint> : unavailableStat}</dd>
+              </div>
+              <div><dt>TPS</dt><dd>{metric(metrics?.tps)}</dd></div>
+              <div><dt>MSPT</dt><dd>{metric(metrics?.mspt, ' ms')}</dd></div>
+              <div className="server-card-p95">
+                <dt>MSPT p95</dt><dd>{metric(metrics?.msptP95, ' ms')}</dd>
+                <dd><details className="server-card-performance-help">
+                  <summary aria-label={`${text.information} · MSPT p95`}>?</summary>
+                  <p>{tickPerformanceHelp[language]}</p>
+                </details></dd>
+              </div>
+            </>}
+          </dl>
+        )}
+        {details && (opened || expanded) && details.content}
+      </div>
     </article>
   );
 }

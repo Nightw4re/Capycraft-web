@@ -2,6 +2,6 @@
 import type { PortraitPlayer } from './portraitScene';
 
 export const portraitCast: PortraitPlayer[] = [
-  { name: "nugwa", model: "classic", skin: new URL("../../assets/nugwa-a7cd3a2452c6.png", import.meta.url) },
+  { name: "nugwa", model: "slim", skin: new URL("../../assets/nugwa-a7cd3a2452c6.png", import.meta.url) },
   { name: "nightware6", model: "classic", skin: new URL("../../assets/nightware6-56ec53e9f367.png", import.meta.url) },
 ];

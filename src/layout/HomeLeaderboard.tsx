@@ -12,6 +12,19 @@ import { PlayerYuzuBadge } from './YuzuBadge';
 import './home-leaderboard.css';
 
 const rankIcons = [diamond, goldIngot, ironIngot];
+const pendingBoards = new Map<string, ReturnType<typeof fetchPlayerProgress<LeaderboardScore[]>>>();
+
+function requestBoard(server: string, category: LeaderboardCategory) {
+  const query = new URLSearchParams({ server, category });
+  const url = `${leaderboardPath}?${query}`;
+  let pending = pendingBoards.get(url);
+  if (!pending) {
+    pending = fetchPlayerProgress(url, AbortSignal.timeout(30_000), readLeaderboardScores)
+      .finally(() => pendingBoards.delete(url));
+    pendingBoards.set(url, pending);
+  }
+  return pending;
+}
 
 function LeaderboardScores({ server, category, available }: { server: string; category: LeaderboardCategory; available: boolean }) {
   const { text, displayLanguage } = usePreferences();
@@ -21,8 +34,7 @@ function LeaderboardScores({ server, category, available }: { server: string; ca
   useEffect(() => {
     if (!available) return;
     const request = new AbortController();
-    const query = new URLSearchParams({ server, category });
-    void fetchPlayerProgress(`${leaderboardPath}?${query}`, request.signal, readLeaderboardScores).then(result => {
+    void requestBoard(server, category).then(result => {
       if (!request.signal.aborted && result.status === 'ready') setScores(result.data);
     });
     return () => request.abort();

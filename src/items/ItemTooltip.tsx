@@ -8,7 +8,9 @@ import { ItemLoadingHint } from './ItemLoadingHint';
 import { ItemTooltipTools } from './ItemTooltipTools';
 import { useItemPonder } from '../ponder/ItemPonderLinks';
 
-type TooltipContentProps = { item: CatalogItem; pinned?: boolean; advanced: boolean; shortcut?: string; data: ReturnType<typeof useItemTooltip> };
+type TooltipContentProps = {
+  item: CatalogItem; nameInHeader?: boolean; advanced: boolean; shortcut?: string; data: ReturnType<typeof useItemTooltip>;
+};
 
 export type TooltipTarget<Element extends HTMLElement = HTMLElement> = {
   anchor: Element;
@@ -229,13 +231,13 @@ function useItemTooltip(item: CatalogItem | undefined) {
   return { lines, shortcuts, stackUrl: sources?.stack, loading: sources === undefined || payload === undefined };
 }
 
-function ItemTooltipContent({ item, pinned, advanced, shortcut, data }: TooltipContentProps) {
+function ItemTooltipContent({ item, nameInHeader, advanced, shortcut, data }: TooltipContentProps) {
   const { displayLanguage: language, text } = usePreferences();
   const stack = usePayload(advanced ? data.stackUrl : undefined);
   const loading = data.loading || (advanced && stack === undefined);
   const exportedLines = data.shortcuts.find(entry => entry.id === shortcut)?.lines ?? data.lines;
   const firstLine = exportedLines?.[0];
-  const lines = pinned && firstLine && lineText(firstLine) === plainMinecraftText(item.name).trim()
+  const lines = nameInHeader && firstLine && lineText(firstLine) === plainMinecraftText(item.name).trim()
     ? exportedLines?.slice(1) : exportedLines;
   const components = advanced ? readComponents(stack) : undefined;
   const max = components?.['minecraft:max_damage'];
@@ -246,7 +248,7 @@ function ItemTooltipContent({ item, pinned, advanced, shortcut, data }: TooltipC
     {!!lines?.length && <div className="item-tooltip-lines">
       {lines.map((line, index) => <TooltipLine key={index} spans={line} />)}
     </div>}
-    {!lines && !pinned && <strong><MinecraftItemText text={item.name} /></strong>}
+    {!lines && !nameInHeader && <strong><MinecraftItemText text={item.name} /></strong>}
     {item.fluidId && <div>{text.itemFluid}</div>}
     {loading && !item.fluidId && <ItemLoadingHint label={text.itemTooltipLoading} />}
     {advanced && <div className="item-tooltip-meta">
@@ -256,6 +258,14 @@ function ItemTooltipContent({ item, pinned, advanced, shortcut, data }: TooltipC
       <code>{item.fluidId ?? item.id}</code>
     </div>}
   </>;
+}
+
+export function InlineItemTooltip({ item }: { item: CatalogItem }) {
+  const { advancedItemTooltips } = usePreferences();
+  const data = useItemTooltip(item);
+  return <div className="item-tooltip-inline">
+    <ItemTooltipContent item={item} nameInHeader advanced={advancedItemTooltips} data={data} />
+  </div>;
 }
 
 type TooltipPopoverProps = {
@@ -312,7 +322,7 @@ function ItemTooltipPanel({ id, item, stack, target, onDismiss }: Required<Pick<
     modes={canShowAdvanced && <ItemTooltipTools advanced={advancedItemTooltips} shortcut={shortcut} shortcuts={data.shortcuts}
       onAdvanced={toggleAdvanced} onShortcut={selectShortcut} />}>
       {stack ? <EquipmentTooltipContent stack={stack} pinned={target.pinned} advanced={advancedItemTooltips} shortcut={shortcut} data={data} />
-        : item && <ItemTooltipContent item={item} pinned={target.pinned} advanced={advancedItemTooltips} shortcut={shortcut} data={data} />}
+        : item && <ItemTooltipContent item={item} nameInHeader={target.pinned} advanced={advancedItemTooltips} shortcut={shortcut} data={data} />}
     </ItemTooltipPopover>;
 }
 

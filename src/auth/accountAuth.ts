@@ -7,15 +7,17 @@ export type AccountAuth = {
   avatarUrl?: string;
   /** Username of the connected Discord account, if any */
   discordUsername?: string;
+  demoYuzuMember?: boolean;
   sessionId?: string;
   getToken?: () => Promise<string | null>;
-  manageAccount?: { label: string; open: () => void };
+  manageAccount?: { open: () => void };
   busy: boolean;
   error: 'signInFailed' | 'signOutFailed' | null;
   hideAgeDialog?: boolean;
   requestSignIn: () => void;
   signInWithAgeDeclaration?: () => void;
   resetAgePreference?: () => void;
+  rememberAgeDeclaration?: (remember: boolean) => boolean;
   signOut: () => Promise<boolean>;
 };
 

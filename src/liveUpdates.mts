@@ -43,4 +43,4 @@ export type CatalogUpdate = {
 export type PlayersUpdate = { type: 'players'; server: string; subscription: number; roster: OnlinePlayersState };
 export type LiveUpdate = DirectorySnapshot | DirectoryPatch | CatalogUpdate | PlayersUpdate;
 export type CatalogSubscription = { server: string | null };
-export type PlayersSubscription = { players: string | null; subscription: number };
+export type PlayersSubscription = { players: string | null; subscription: number; concurrent?: true };

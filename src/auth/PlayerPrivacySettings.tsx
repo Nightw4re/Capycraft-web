@@ -1,7 +1,8 @@
+import { Checkbox } from '../layout/SelectionInput';
 import { useState, type FormEvent } from 'react';
 import { usePreferences } from '../PreferencesProvider';
-import { accountPath, type MinecraftLink } from './account.mts';
 import { privacyFields, type PrivacyField } from './playerPrivacy.mts';
+import { siteUpdates } from '../locales/siteUpdates';
 
 const en = {
   title: 'Hide from public profiles',
@@ -16,47 +17,43 @@ const cs = {
   save: 'Uložit nastavení soukromí', saved: 'Nastavení soukromí bylo uloženo.', failure: 'Nastavení se nepodařilo uložit. Zkuste to znovu.',
 };
 
-export function PlayerPrivacySettings({ link, getToken }: {
-  link: MinecraftLink;
-  getToken: () => Promise<string | null>;
+export function PlayerPrivacySettings({ initialHidden, saveHidden, global = false, disabled = false, onSavingChange }: {
+  initialHidden: PrivacyField[];
+  saveHidden: (hidden: PrivacyField[]) => Promise<void>;
+  global?: boolean;
+  disabled?: boolean;
+  onSavingChange?: (saving: boolean) => void;
 }) {
   const { language } = usePreferences();
   const text = language === 'cs' ? cs : en;
-  const [hidden, setHidden] = useState<PrivacyField[]>(link.hidden ?? []);
-  const [saved, setSaved] = useState(link.hidden ?? []);
+  const [hidden, setHidden] = useState(initialHidden);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<'saved' | 'failure'>();
-  const changed = privacyFields.some(field => hidden.includes(field) !== saved.includes(field));
+  const changed = privacyFields.some(field => hidden.includes(field) !== initialHidden.includes(field));
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!changed || busy) return;
     setBusy(true);
+    onSavingChange?.(true);
     setMessage(undefined);
     try {
-      const token = await getToken();
-      if (!token) throw new Error('Missing session');
-      const response = await fetch(accountPath, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ server: link.server, hidden }),
-      });
-      if (!response.ok) throw new Error('Privacy update failed');
-      setSaved(hidden);
+      await saveHidden(hidden);
       setMessage('saved');
     } catch {
       setMessage('failure');
     } finally {
       setBusy(false);
+      onSavingChange?.(false);
     }
   }
 
   return <form onSubmit={save} className="minecraft-privacy-form">
-    <fieldset disabled={busy}>
+    <fieldset disabled={busy || disabled}>
       <legend>{text.title}</legend>
-      <p>{text.explanation}</p>
+      <p>{global ? siteUpdates(language).globalLeaderboard : text.explanation}</p>
       {privacyFields.map(field => <label key={field}>
-        <input type="checkbox" checked={hidden.includes(field)} onChange={event => {
+        <Checkbox checked={hidden.includes(field)} onChange={event => {
           const checked = event.target.checked;
           setHidden(current => checked ? [...current, field] : current.filter(value => value !== field));
           setMessage(undefined);

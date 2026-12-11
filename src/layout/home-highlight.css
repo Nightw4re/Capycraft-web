@@ -51,6 +51,7 @@
 .home-highlight-facts {
   display: grid;
   max-inline-size: 70ch;
+  min-block-size: 0;
   overflow: clip;
 }
 
@@ -119,13 +120,32 @@
   line-height: 1.15;
 }
 
+.home-highlight-fact-area {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2rem;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0.375rem;
+  min-block-size: 0;
+}
+
+.home-highlight-scroll {
+  flex-direction: column;
+  align-self: end;
+}
+
 .home-highlight-facts p {
   margin: 0;
   color: var(--body-text-color);
   line-height: 1.45;
   overflow-wrap: anywhere;
+  max-block-size: 12rem;
+  min-block-size: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 
+.home-highlight-facts p > span { display: block; }
+.home-highlight-facts p::-webkit-scrollbar { display: none; }
 .home-highlight-controls {
   display: flex;
   flex-wrap: wrap;
@@ -145,6 +165,14 @@
   color: var(--text-color);
   cursor: pointer;
 }
+
+.home-highlight-controls.home-highlight-scroll button {
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--panel-accent);
+}
+
+.home-highlight-scroll button:disabled { opacity: 0.45; cursor: default; }
 
 .home-highlight-rotation {
   position: relative;
@@ -212,11 +240,7 @@
   .home-highlight-facts > .home-highlight-slide {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
-  }
-
-  .home-highlight-facts p {
-    overflow-y: auto;
-    scrollbar-gutter: stable;
+    min-block-size: 0;
   }
 
   .home-highlight-facts p:focus-visible {
