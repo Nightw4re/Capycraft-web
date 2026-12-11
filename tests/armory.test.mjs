@@ -9,6 +9,9 @@ import { createArmory } from '../server/armory.mts';
 import { importRevision } from '../scripts/import-items.mjs';
 import { armoryShareUrl, readArmoryLook, steveSkin } from '../src/equipment/armoryLook.mts';
 import { armorChoiceLabel } from '../src/equipment/armoryText.ts';
+import { createArmorScene } from '../src/equipment/armor-geometry.mjs';
+import { loadArmorAtlases } from '../src/equipment/armorPreview.ts';
+import { playerVisibilityMasks } from '../src/equipment/playerVisibility.mjs';
 import { armoryItemCandidates, readArmorArchiveDesign, readArmorDesign } from '../src/equipment/armory.mts';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+V0AAAAASUVORK5CYII=', 'base64');
@@ -42,6 +45,114 @@ test('trim icons and item details use the exported item ID or a legacy catalog m
   assert.deepEqual(armoryItemCandidates(parsed.pieces[0], 'piece'), ['minecraft:iron_helmet']);
   manifest.patterns[1].itemId = 'https://example.test?unexpected=1';
   assert.equal(readArmorDesign(manifest), undefined);
+});
+
+test('only explicit coverage from rendered armor hides skin regions', async t => {
+  const id = 'mekanism:mekasuit_helmet';
+  const key = id + '/mekasuit_armor_helmet';
+  const fixture = design(id);
+  fixture.pieces[0].layers[0].mesh = key;
+  assert.equal(readArmorDesign(fixture).pieces[0].hideSkin, undefined);
+  fixture.pieces[0].hideSkin = ['eyes'];
+  assert.equal(readArmorDesign(fixture), undefined);
+  const makeCanvas = () => {
+    const canvas = { getContext: () => ({ canvas, drawImage() {} }) };
+    return canvas;
+  };
+  const oldDocument = globalThis.document;
+  globalThis.document = { createElement: makeCanvas };
+  t.after(() => { globalThis.document = oldDocument; });
+  const load = () => loadArmorAtlases(fixture, { head: { id } }, async () => ({ width: 64, height: 64 }));
+  delete fixture.pieces[0].hideSkin;
+  const unflagged = await load();
+  assert.deepEqual(unflagged[0].slice(2), [key, undefined, id]);
+  fixture.pieces[0].hideSkin = ['head'];
+  const flagged = await load();
+  assert.deepEqual(flagged[0].slice(2), [key, ['head'], id]);
+
+  const quad = (u, v) => [
+    0, 0, 0, u, v, 0, 0, 1, 1, 0, 0, u + 0.125, v, 0, 0, 1,
+    1, 1, 0, u + 0.125, v + 0.125, 0, 0, 1, 0, 1, 0, u, v + 0.125, 0, 0, 1,
+  ];
+  const head = quad(0, 0.125);
+  const hat = quad(0.5, 0.125);
+  const body = quad(0, 0.25);
+  const meshes = {
+    mannequin: [...head, ...body], mannequin_slim: [...head, ...body],
+    skin_overlay: [...hat, ...body], skin_overlay_slim: [...hat, ...body],
+    head, chest: body, legs: body, feet: body, [key]: head,
+  };
+  const draws = [];
+  const coverage = [];
+  const observedMasks = [];
+  const gl = new Proxy({
+    drawElements: (_mode, count) => draws.push(count),
+    getUniformLocation: (_program, name) => name,
+    uniform4f: (name, ...values) => { if (name === 'coveredSkin') coverage.push(values); },
+    uniform1f: (name, value) => { if (name === 'hiddenPlayerParts') observedMasks.push(value); },
+    getProgramParameter: () => true,
+    getShaderParameter: () => true,
+  }, { get: (target, key) => target[key] ?? (() => ({})) });
+  const scene = createArmorScene({ width: 64, height: 64, getContext: () => gl }, { version: 1, meshes });
+  const image = flagged[0][1];
+  for (const slim of [false, true]) {
+    scene.setSkin({ image, slim });
+    for (const [equipped, expected, armorDraws] of [
+      [unflagged, [], [6]],
+      [flagged, [[1, 0, 0, 0], [0, 0, 0, 0]], [6]],
+      [[['chest', image, undefined, ['chest', 'legs']], ['feet', image, undefined, ['feet']]],
+        [[0, 1, 1, 1], [0, 0, 0, 0]], [6, 6]],
+      [[['chest', image, 'fixture:missing', ['chest']]], [], []],
+      [[], [], []],
+    ]) {
+      scene.equip(equipped);
+      scene.draw(0, 0);
+      assert.deepEqual(draws.splice(0), [12, 12, ...armorDraws]);
+      assert.deepEqual(coverage.splice(0), expected);
+    }
+  }
+  const visibility = { version: 1, loadouts: [{ equipment: { head: id },
+    classic: { head: 'hidden', hat: 'visible' }, slim: { head: 'partial', hat: 'hidden' } }] };
+  for (const slim of [false, true]) {
+    scene.setSkin({ image, slim });
+    scene.equip(unflagged, visibility);
+    scene.draw(0, 0);
+    assert.deepEqual(observedMasks.splice(0), [slim ? 2 : 1, 0]);
+    scene.equip([['head', image, key, undefined, 'example:replacement']], visibility);
+    scene.draw(0, 0);
+    scene.equip([], visibility);
+    scene.draw(0, 0);
+    assert.deepEqual(observedMasks.splice(0), []);
+  }
+  scene.dispose();
+});
+
+test('observed visibility distinguishes individual parts, skin models and exact combinations', () => {
+  const maple = design('minecraft:iron_helmet');
+  const iron = { head: 'minecraft:iron_helmet' };
+  const meka = { head: 'mekanism:mekasuit_helmet', chest: 'mekanism:mekasuit_bodyarmor',
+    legs: 'mekanism:mekasuit_pants', feet: 'mekanism:mekasuit_boots' };
+  const mixed = { ...meka, ...iron };
+  const row = (equipment, classic = {}, slim = {}) => ({ equipment, classic, slim });
+  assert.equal(readArmorDesign(maple).playerVisibility, undefined);
+  maple.playerVisibility = { version: 1, loadouts: [
+    row(iron, { head: 'visible', hat: 'visible' }),
+    ...Object.entries(meka).map(([slot, item]) => row({ [slot]: item }, { head: 'visible', jacket: 'unknown' })),
+    row(meka, { leftArm: 'hidden', leftSleeve: 'partial', jacket: 'visible' }, { rightPants: 'hidden' }),
+    row(mixed, { jacket: 'hidden', body: 'visible' }),
+  ] };
+  const visibility = readArmorDesign(maple).playerVisibility;
+  // The hidden outcomes are synthetic. Stock Mekanism's behavior belongs to a client probe.
+  assert.deepEqual(playerVisibilityMasks(visibility, iron), [0, 0]);
+  for (const [slot, item] of Object.entries(meka)) {
+    assert.deepEqual(playerVisibilityMasks(visibility, { [slot]: item }), [0, 0]);
+  }
+  assert.deepEqual(playerVisibilityMasks(visibility, meka), [1 << 6, 1 << 9]);
+  assert.deepEqual(playerVisibilityMasks(visibility, mixed), [1 << 3, 0]);
+  assert.deepEqual(playerVisibilityMasks(visibility, { head: meka.head, chest: meka.chest }), [0, 0]);
+  assert.deepEqual(playerVisibilityMasks(visibility, {}), [0, 0]);
+  maple.playerVisibility.loadouts.push(row(iron, { hat: 'hidden' }));
+  assert.equal(readArmorDesign(maple).playerVisibility, undefined);
 });
 
 function addModpackTrimProfiles(catalog) {
@@ -110,12 +221,15 @@ test('large armor manifests import and proxy per instance and only expose refere
   const catalog = addModpackTrimProfiles(design('minecraft:iron_helmet'));
   const key = 'advanced_ae:quantum_helmet/base';
   catalog.pieces.push({ id: 'advanced_ae:quantum_helmet', name: 'Quantum Helmet', slot: 'head',
-    profile: 'advanced_ae:quantum_helmet/custom', layers: [{ texture: hash, mesh: key }] });
+    profile: 'advanced_ae:quantum_helmet/custom', layers: [{ texture: hash, mesh: key }], hideSkin: ['head'] });
   const nativeKey = 'webcraft:armor/test-dragonsteel';
   catalog.pieces.push({ id: 'iceandfire:dragonsteel_fire_helmet', name: 'Fire Dragonsteel Helmet', slot: 'head',
     profile: 'minecraft:iron/outer', mesh: nativeKey, layers: [{ texture: hash }] });
   catalog.pieces.push({ id: 'minecraft:iron_horse_armor', name: 'Iron Horse Armor', slot: 'body',
     profile: 'minecraft:iron_horse_armor/untrimmed', layers: [{ texture: unavailable }] });
+  catalog.playerVisibility = { version: 1, loadouts: [{
+    equipment: { head: 'advanced_ae:quantum_helmet' }, classic: { head: 'hidden', hat: 'visible' }, slim: {},
+  }] };
   const geometry = { version: 1, meshes: { [key]: Array(32).fill(0), [nativeKey]: Array(64).fill(0) } };
   const files = zipSync({
     'format.txt': strToU8('webcraft-previews-v1/1.0'),
@@ -157,6 +271,8 @@ test('large armor manifests import and proxy per instance and only expose refere
   assert.equal(Object.keys(firstDesign.profiles).length, 129);
   assert.equal(Object.keys(secondDesign.profiles).length, 129);
   assert.equal(firstDesign.pieces[1].layers[0].mesh, key);
+  assert.deepEqual(firstDesign.pieces[1].hideSkin, ['head']);
+  assert.deepEqual(firstDesign.playerVisibility, catalog.playerVisibility);
   assert.equal(firstDesign.pieces[2].mesh, nativeKey);
   assert.equal(firstDesign.pieces[2].profile, 'minecraft:iron/outer');
   assert.deepEqual(JSON.parse((await request(serve, 'server=one&view=geometry')).body), geometry);

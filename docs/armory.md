@@ -6,6 +6,8 @@ The Armory pickers match the width of their fields and scroll when there are mor
 
 Armor pieces use their exported item IDs. Trim choices can specify the ingredient or smithing template as `itemId`. Older exports use the standard item mappings where those items exist. WebCraft supplies additional inventory icons in `catalog-data/recipe-item-previews.json` for armor and trim items without a catalog preview. If an icon is unavailable, the picker displays the site’s [pixel-art capybara](../public/favicon.png).
 
+The 3D preview uses the export’s optional `playerVisibility` section. It matches the rendered outfit and the classic or slim skin model, then hides only parts recorded as `hidden`. Skin overlays are matched independently. Partial, unknown, and untested outcomes leave the corresponding geometry visible. An equipped item’s explicit `hideSkin` array remains supported for resource packs and older archives. Archives with neither field leave the skin visible.
+
 ## Publishing designs
 
 Export the item catalog with **Items and previews** enabled in WebCraft, then import it through the normal [catalog publishing workflow](catalog-publishing.md). A compatible archive contains `designs/webcraft_designs/armor.json`, its `armor_geometry.json` companion, and referenced PNGs under `textures/`. The importer also recognizes the `webcraft_next_designs` namespace and accepts older manifests with no geometry for standard front views. Only referenced, content-verified armor textures are copied into the active catalog revision. The normal import publishes the designs for the selected instance.

@@ -1,13 +1,15 @@
+import { readPlayerVisibility, type PlayerVisibility } from './playerVisibility.mjs';
+
 export const armoryPath = '/api/armory';
 export const armorySlots = ['head', 'chest', 'legs', 'feet'] as const;
 export const armorTextureHash = /^[a-f0-9]{64}$/;
 export const armorGeometryLimit = 2 * 1024 * 1024;
 export const armorTextureLimit = 512 * 1024;
 const resourceId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
-type Slot = typeof armorySlots[number];
+export type Slot = typeof armorySlots[number];
 type Choice = { id: string; name: string; itemId?: string };
 type Layer = { texture: string; tint?: number; mesh?: string; requiresDye?: boolean };
-type Piece<S extends string = Slot> = Choice & { slot: S; profile: string; layers: Layer[]; mesh?: string };
+type Piece<S extends string = Slot> = Choice & { slot: S; profile: string; layers: Layer[]; mesh?: string; hideSkin?: Slot[] };
 type Trim = { material: string; pattern: string; texture: string; decal?: boolean };
 type Tile = [number, number, number, number, number, number, boolean];
 export type ArmorDesign = {
@@ -16,6 +18,7 @@ export type ArmorDesign = {
   profiles: Record<string, Trim[]>;
   materials: Choice[];
   patterns: Choice[];
+  playerVisibility?: PlayerVisibility;
   projection?: { width: number; height: number; mannequin: Tile[]; slots: Record<Slot, Tile[]> };
 };
 
@@ -61,7 +64,9 @@ function layer(value: unknown): value is Layer {
 function piece<S extends string>(value: unknown, slots: readonly S[]): value is Piece<S> {
   return choice(value) && 'slot' in value && slots.includes(value.slot as S)
     && 'profile' in value && id(value.profile) && 'layers' in value && layers(value.layers)
-    && (!('mesh' in value) || (id(value.mesh) && !value.layers[0].mesh));
+    && (!('mesh' in value) || (id(value.mesh) && !value.layers[0].mesh))
+    && (!('hideSkin' in value) || (Array.isArray(value.hideSkin) && value.hideSkin.length <= armorySlots.length
+      && value.hideSkin.every(region => armorySlots.includes(region))));
 }
 function layers(value: unknown): value is Layer[] {
   return Array.isArray(value) && value.length > 0 && value.length <= 16 && value.every(layer)
@@ -89,11 +94,13 @@ function readDesign(value: unknown, allowedSlots: readonly (Slot | 'body')[]): A
   const pieces = value.pieces.filter((row): row is Piece => row.slot !== 'body');
   if (!pieces.length) return;
   const { projection } = value;
+  const playerVisibility = readPlayerVisibility(value.playerVisibility, id);
   const slots = record(projection) && projection.slots;
   const validProjection = record(projection) && integer(projection.width, 1, 128) && integer(projection.height, 1, 128)
     && tiles(projection.mannequin) && record(slots) && armorySlots.every(slot => tiles(slots[slot]));
   return { version: 1, pieces, profiles: value.profiles as ArmorDesign['profiles'],
     materials: value.materials, patterns: value.patterns,
+    ...(playerVisibility && { playerVisibility }),
     ...(validProjection && { projection: projection as ArmorDesign['projection'] }) };
 }
 

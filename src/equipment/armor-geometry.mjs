@@ -1,9 +1,12 @@
 // Adapted from Universium WebCraft's Armor Preview renderer.
+import { playerVisibilityMasks } from "./playerVisibility.mjs";
+
 const stride = 8;
 const gpuStride = 13;
 const meshNames = ["mannequin", "head", "chest", "legs", "feet"];
 const skinMeshes = ["mannequin_slim", "skin_overlay", "skin_overlay_slim"];
 const armorSlots = ["legs", "feet", "chest", "head"];
+const skinRegions = ["head", "chest", "legs", "feet"];
 
 const vertexSource = `
   attribute vec3 position;
@@ -18,6 +21,7 @@ const vertexSource = `
   varying vec2 textureUV;
   varying vec4 textureBounds;
   varying float shading;
+  varying float modelY;
 
   vec3 orbit(vec3 v) {
     vec3 turned = vec3(turn.x * v.x + turn.y * v.z, v.y, -turn.y * v.x + turn.x * v.z);
@@ -33,6 +37,7 @@ const vertexSource = `
     gl_Position = vec4(view.xy / extent, view.z / 4.0 - faceDepthBias, 1.0);
     textureUV = uv;
     textureBounds = uvBounds;
+    modelY = position.y;
   }
 `;
 
@@ -41,11 +46,32 @@ const fragmentSource = `
   uniform sampler2D atlas;
   uniform bool textured;
   uniform vec2 halfTexel;
+  uniform vec4 coveredSkin;
+  uniform float hiddenPlayerParts;
+  uniform float bootTop;
   varying vec2 textureUV;
   varying vec4 textureBounds;
   varying float shading;
+  varying float modelY;
+
+  float skinPartIndex(vec2 face) {
+    // Skin atlas layout, in the same order as playerParts in playerVisibility.mjs.
+    if (face.y < 0.25) return face.x < 0.5 ? 0.0 : 1.0;
+    if (face.y < 0.5) return face.x < 0.25 ? 8.0 : (face.x < 0.625 ? 2.0 : 4.0);
+    if (face.y < 0.75) return face.x < 0.25 ? 9.0 : (face.x < 0.625 ? 3.0 : 5.0);
+    if (face.x < 0.25) return 11.0;
+    if (face.x < 0.5) return 10.0;
+    return face.x < 0.75 ? 6.0 : 7.0;
+  }
 
   void main() {
+    // The center of a face's UV rectangle identifies its part on the classic and slim skin atlases.
+    vec2 face = (textureBounds.xy + textureBounds.zw) * 0.5;
+    if (hiddenPlayerParts > 0.0 && mod(floor(hiddenPlayerParts / exp2(skinPartIndex(face))), 2.0) > 0.5) discard;
+    bool head = face.y < 0.25;
+    bool leg = !head && face.x < (face.y < 0.75 ? 0.25 : 0.5);
+    if ((head && coveredSkin.x > 0.5) || (!head && !leg && coveredSkin.y > 0.5) ||
+        (leg && (coveredSkin.z > 0.5 || (coveredSkin.w > 0.5 && modelY >= bootTop)))) discard;
     vec2 inset = min(halfTexel, (textureBounds.zw - textureBounds.xy) * 0.5);
     vec2 sampleUV = clamp(textureUV, textureBounds.xy + inset, textureBounds.zw - inset);
     vec4 color = textured ? texture2D(atlas, sampleUV) : vec4(0.57, 0.65, 0.60, 1.0);
@@ -72,6 +98,8 @@ export function createArmorScene(canvas, geometry) {
   const tilt = uniform("tilt");
   const textured = uniform("textured");
   const halfTexel = uniform("halfTexel");
+  const coveredSkin = uniform("coveredSkin");
+  const hiddenPartsUniform = uniform("hiddenPlayerParts");
   const extentUniform = uniform("extent");
   const wardrobe = Object.fromEntries([...meshNames, ...skinMeshes].filter(name => validMesh(geometry.meshes[name]))
     .map(name => [name, meshBuffer(gl, geometry.meshes[name])]));
@@ -79,6 +107,8 @@ export function createArmorScene(canvas, geometry) {
   const minimumExtent = height * 0.58;
   const aspect = canvas.width / canvas.height;
   gl.uniform3fv(uniform("center"), center);
+  // Boots cover the lower six pixels of the 32-pixel player model.
+  gl.uniform1f(uniform("bootTop"), center[1] + height * (10 / 32));
   gl.uniform2f(extentUniform, minimumExtent * aspect, minimumExtent);
 
   gl.activeTexture(gl.TEXTURE0);
@@ -86,6 +116,8 @@ export function createArmorScene(canvas, geometry) {
   const textures = new Map();
   const equipped = new Map();
   const customMeshes = new Map();
+  const hiddenSkin = new Set();
+  let visibilityMasks = [0, 0];
   let skinModel;
 
   function upload(name, image) {
@@ -122,10 +154,13 @@ export function createArmorScene(canvas, geometry) {
   }
 
   return {
-    equip(layers) {
+    equip(layers, visibility) {
       equipped.clear();
+      hiddenSkin.clear();
+      const observedEquipment = {};
       let extent = minimumExtent;
-      for (const [slot, atlas, custom] of layers) {
+      for (const [slot, atlas, custom, hideSkin, itemId] of layers) {
+        if (!wardrobe[slot]) continue;
         const key = custom ? slot + "/" + custom : slot;
         if (custom && !customMeshes.has(custom)) {
           const vertices = geometry.meshes[custom];
@@ -134,10 +169,13 @@ export function createArmorScene(canvas, geometry) {
         }
         if (custom) extent = Math.max(extent, customMeshes.get(custom).extent);
         upload(key, atlas);
+        if (itemId) observedEquipment[slot] = itemId;
+        for (const region of hideSkin ?? []) hiddenSkin.add(region);
         const parts = equipped.get(slot) ?? [];
         parts.push([custom, key]);
         equipped.set(slot, parts);
       }
+      visibilityMasks = playerVisibilityMasks(visibility, observedEquipment);
       gl.uniform2f(extentUniform, extent * aspect, extent);
     },
     setSkin(skin) {
@@ -151,9 +189,14 @@ export function createArmorScene(canvas, geometry) {
       gl.uniform2f(tilt, Math.cos(pitch), Math.sin(pitch));
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       const slim = skinModel === "slim";
+      const visibilityMask = visibilityMasks[Number(slim)];
+      if (hiddenSkin.size) gl.uniform4f(coveredSkin, ...skinRegions.map(region => Number(hiddenSkin.has(region))));
+      if (visibilityMask) gl.uniform1f(hiddenPartsUniform, visibilityMask);
       drawMesh(slim ? wardrobe.mannequin_slim : wardrobe.mannequin, skinModel ? "skin" : undefined);
       const overlay = slim ? wardrobe.skin_overlay_slim : wardrobe.skin_overlay;
       if (skinModel && overlay) drawMesh(overlay, "skin");
+      if (hiddenSkin.size) gl.uniform4f(coveredSkin, 0, 0, 0, 0);
+      if (visibilityMask) gl.uniform1f(hiddenPartsUniform, 0);
       for (const slot of armorSlots) {
         for (const [custom, key] of equipped.get(slot) ?? []) {
           drawMesh(custom ? customMeshes.get(custom) : wardrobe[slot], key);

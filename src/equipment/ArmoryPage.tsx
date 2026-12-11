@@ -234,7 +234,7 @@ function ArmorEditor({ server, design, geometry, copy, location, onReplaceLocati
     if (mode === '3d') scene.current?.setSkin({ image: skinAtlas(skin), slim: skin.model === 'slim' });
   }, [skin, mode]);
   useEffect(() => {
-    if (mode === '3d') scene.current?.equip(layers);
+    if (mode === '3d') scene.current?.equip(layers, design.playerVisibility);
     if (mode === 'front' && skin && design.projection && front.current) drawArmorFront(front.current, design.projection, layers, skin);
   }, [mode, layers, skin, design]);
   useEffect(() => {

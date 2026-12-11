@@ -1,7 +1,7 @@
 import type { EquipmentLoadout } from './contract.mts';
-import { createArmorScene } from './armor-geometry.mjs';
+import { createArmorScene, type EquippedLayer } from './armor-geometry.mjs';
 import type { PortraitSkin } from '../portrait/skinGeometry';
-import { armorTextureHash, type ArmorDesign } from './armory.mts';
+import { armorTextureHash, readArmorDesign, type ArmorDesign } from './armory.mts';
 
 const armorSlots = ['legs', 'feet', 'chest', 'head'] as const;
 const honeyBeeLeggings = new Set(['the_bumblezone:honey_bee_leggings_1', 'the_bumblezone:honey_bee_leggings_2']);
@@ -79,10 +79,10 @@ export async function loadArmorPreview(canvas: HTMLCanvasElement, server: string
   }
 
   const [design, geometry] = await Promise.all([
-    fetchAsset('armor-data').then(response => response.json() as Promise<ArmorDesign>),
+    fetchAsset('armor-data').then(async response => readArmorDesign(await response.json())),
     fetchAsset('armor-geometry').then(response => response.json() as Promise<unknown>),
   ]);
-  if (design.version !== 1) return;
+  if (!design) return;
 
   const equipped = await loadArmorAtlases(design, slots, armorTextureLoader(hash => fetchAsset('armor-texture', hash)));
   if (signal.aborted || equipped.length === 0) return;
@@ -91,7 +91,7 @@ export async function loadArmorPreview(canvas: HTMLCanvasElement, server: string
   if (!scene) return;
   try {
     scene.setSkin({ image: atlas, slim: skin.model === 'slim' });
-    scene.equip(equipped);
+    scene.equip(equipped, design.playerVisibility);
     return scene;
   } catch (error) {
     scene.dispose();
@@ -129,7 +129,6 @@ export function armorTextureLoader(fetchTexture: (hash: string) => Promise<Respo
 
 export async function loadArmorAtlases(design: ArmorDesign, slots: EquipmentLoadout['slots'],
   texture: (hash: string) => Promise<HTMLImageElement>, requireComplete = false) {
-  type EquippedLayer = readonly [typeof armorSlots[number], HTMLCanvasElement, string?];
   const layers = await Promise.all(armorSlots.map(async slot => {
     const item = slots[slot];
     if (!item) return;
@@ -147,7 +146,7 @@ export async function loadArmorAtlases(design: ArmorDesign, slots: EquipmentLoad
           const image = await texture(layer.texture);
           const atlas = surface(image.width, image.height);
           drawLayer(atlas, image, layer.tint === undefined ? undefined : item.dye ?? layer.tint, image.width);
-          return [slot, atlas.canvas, layer.mesh];
+          return [slot, atlas.canvas, layer.mesh, piece.hideSkin, item.id];
         }));
       }
       const trim = item.trim && design.profiles[piece.profile]?.find(entry =>
@@ -168,7 +167,7 @@ export async function loadArmorAtlases(design: ArmorDesign, slots: EquipmentLoad
         atlas.globalCompositeOperation = trim?.decal ? 'source-atop' : 'source-over';
         drawLayer(atlas, decoration);
       }
-      return [[slot, atlas.canvas, piece.mesh] satisfies EquippedLayer];
+      return [[slot, atlas.canvas, piece.mesh, piece.hideSkin, item.id] satisfies EquippedLayer];
     } catch (error) {
       if (requireComplete) throw error;
       return undefined;
@@ -186,17 +185,21 @@ export function drawArmorFront(canvas: HTMLCanvasElement, projection: NonNullabl
   if (!context) return;
   context.imageSmoothingEnabled = false;
   const player = skinAtlas(skin);
+  const covered = new Set(layers.flatMap(([, , custom, hideSkin]) => !custom && hideSkin ? hideSkin : []));
   const faces = [[8, 8, 40, 8], [20, 20, 20, 36], [44, 20, 44, 36],
     [36, 52, 52, 52], [4, 20, 4, 36], [20, 52, 4, 52]];
   projection.mannequin.forEach(([, , width, height, x, y], index) => {
     const face = faces[index];
     if (!face) return;
+    const slot = index === 0 ? 'head' : index < 4 ? 'chest' : 'legs';
+    if (covered.has(slot)) return;
+    const faceHeight = slot === 'legs' && covered.has('feet') ? height / 2 : height;
     const [u, v, outerU, outerV] = face;
     const slimArm = skin.model === 'slim' && (index === 2 || index === 3);
     const faceWidth = slimArm ? width - 1 : width;
     const left = (x + (slimArm && index === 2 ? 1 : 0)) * scale;
-    context.drawImage(player, u, v, faceWidth, height, left, y * scale, faceWidth * scale, height * scale);
-    context.drawImage(player, outerU, outerV, faceWidth, height, left, y * scale, faceWidth * scale, height * scale);
+    context.drawImage(player, u, v, faceWidth, faceHeight, left, y * scale, faceWidth * scale, faceHeight * scale);
+    context.drawImage(player, outerU, outerV, faceWidth, faceHeight, left, y * scale, faceWidth * scale, faceHeight * scale);
   });
   for (const [slot, atlas, custom] of layers) {
     if (custom) continue;
