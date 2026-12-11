@@ -12,7 +12,25 @@ Export the item catalog with **Items and previews** enabled in WebCraft, then im
 
 Without imported designs, the API tries the target instance’s WebCraft Designs module. It sends the instance’s `tokenEnv` connection token when one is configured, because WebCraft 1.0 rejects every request without it once `WEBCRAFT_TOKEN` is set. For the configured loopback development equipment instance, it can also use the existing private `data/armor-preview/` export. The browser uses the Capycraft origin for all three asset types. Without usable geometry or WebGL, the preview uses the export’s front projection when available.
 
-Capycraft accepts uncompressed armor manifests up to 16 MiB, geometry up to 2 MiB, and individual PNGs up to 512 KiB. Large modpacks may have many trim combinations even when they share the same textures.
+Capycraft accepts uncompressed armor manifests up to 64 MiB by default, geometry up to 2 MiB, and individual PNGs up to 512 KiB. Large modpacks may have many trim combinations even when they share the same textures.
+
+### Manifest size limit
+
+Set `CAPYCRAFT_ARMORY_MANIFEST_LIMIT_MIB` to change the manifest limit. Use a whole number of MiB from 1 to 1024; the default is 64. Put it in the server's ignored `.env.local` file (or the Node service environment). Git doesn't track that file and deployments leave it in place, so the value persists across updates. The API and catalog imports read it when they start, so restart the Node service after changing it. `npm run import:items` also reads `.env.local`.
+
+```dotenv
+CAPYCRAFT_ARMORY_MANIFEST_LIMIT_MIB=96
+```
+
+An empty or unset value uses 64 MiB. Any other invalid value, such as `0`, `1.5` or `64MB`, logs a warning naming the variable and uses 64 MiB, so a typo never stops the API.
+
+The API logs the configured limit at startup (`Armory manifest limit: 64 MiB.`). For each server it logs the size of the manifest it loads, where the manifest came from, and the limit. It logs again only when that changes:
+
+```text
+Armory evo2: loaded 41.27 MiB (43274512 bytes) armor manifest from WebCraft Designs module (limit 64 MiB).
+```
+
+A manifest over the limit is skipped with a warning that gives its size when known. The next source is then tried, and the Armory stays empty if none fit. The importer logs `Armor manifest: <size>, limit <limit> MiB.` and rejects an oversized manifest with an error that names both.
 
 ## Modded armor
 

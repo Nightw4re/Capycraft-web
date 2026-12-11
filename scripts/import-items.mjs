@@ -19,7 +19,8 @@ import { ponderStorage } from '../server/ponderStorage.mts';
 import { preparePonderImport } from './import-ponder.mjs';
 import { addRecipeUses, createRecipeUsesIndex, recipeUsesIndexFile } from '../server/recipeUsesIndex.mjs';
 import { recipeUsesDatabasePath, writeStoredRecipeUses } from '../server/recipeUsesStore.mts';
-import { armorGeometryLimit, armorManifestLimit, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
+import { armoryManifestLimitVariable, formatManifestSize, readArmoryManifestLimit } from '../server/armoryManifestLimit.mts';
+import { armorGeometryLimit, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
 
 const root = join(import.meta.dirname, '..');
 const itemId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
@@ -206,7 +207,13 @@ async function importArmory(entries, read, staging, pace) {
   if (!designRoot) return;
   const manifest = entries.get(`${designRoot}/armor.json`);
   const geometry = entries.get(`${designRoot}/armor_geometry.json`);
-  if (manifest.uncompressedSize > armorManifestLimit) throw new Error(`Armor manifest exceeds ${armorManifestLimit} bytes.`);
+  const manifestLimit = readArmoryManifestLimit();
+  if (manifestLimit.warning) console.warn(manifestLimit.warning);
+  const manifestSize = `${formatManifestSize(manifest.uncompressedSize)}, limit ${manifestLimit.mib} MiB`;
+  if (manifest.uncompressedSize > manifestLimit.bytes) {
+    throw new Error(`Armor manifest is ${manifestSize}; raise ${armoryManifestLimitVariable} to import it.`);
+  }
+  console.log(`Armor manifest: ${manifestSize}.`);
   if (geometry?.uncompressedSize > armorGeometryLimit) throw new Error(`Armor geometry exceeds ${armorGeometryLimit} bytes.`);
   const design = readArmorDesign(JSON.parse((await read(manifest)).toString('utf8')));
   if (!design) throw new Error('Invalid WebCraft armor design manifest.');
