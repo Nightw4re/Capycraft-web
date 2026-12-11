@@ -51,8 +51,8 @@ function formatDuration(value: number, language: StandardLanguage) {
     : `${format(Math.floor(value / 1440), 'day')} ${format(Math.floor(value / 60) % 24, 'hour')}`;
 }
 
-export function ServerCard({ server, titleHref, active, children, details, compact = false }: {
-  server: MinecraftServer; titleHref?: string; active?: boolean; children?: ReactNode; compact?: boolean;
+export function ServerCard({ server, titleHref, active, children, details }: {
+  server: MinecraftServer; titleHref?: string; active?: boolean; children?: ReactNode;
   details?: { label: string; expanded: boolean; onToggle: () => void; content: ReactNode };
 }) {
   const { displayLanguage: language, language: siteLanguage, text } = usePreferences();
@@ -67,14 +67,12 @@ export function ServerCard({ server, titleHref, active, children, details, compa
   const formatMetric = new Intl.NumberFormat(language, { maximumFractionDigits: 2 });
   const copyLabel = text.copyServerAddress(name);
   const motdParts = motd ? parseMinecraftMotd(motd) : [];
-  const showDescription = !compact && motdParts.some(part => part.text.trim());
-  const showModpack = !compact && !!modpack;
+  const showDescription = motdParts.some(part => part.text.trim());
   const expanded = details?.expanded ?? informationExpanded;
   const logo = <ServerIcon className="server-card-logo-art" src={server.logo} size={44} />;
   const lastSeen = lastSeenAt !== undefined && (status === 'offline' || status === 'unavailable') ? new Date(lastSeenAt) : undefined;
   const displayedUptime = totalUptimeMinutes ?? uptimeMinutes;
-  const displayedPlayers = players?.current ?? (compact ? undefined : players?.lastKnown);
-  const Heading = compact ? 'h2' : 'h3';
+  const displayedPlayers = players?.current ?? players?.lastKnown;
   const worldAge = worldGameTimeTicks === undefined ? undefined : formatWorldAge(worldGameTimeTicks, language);
   const { worldAge: worldAgeLabel, totalOnline } = siteUpdates(siteLanguage);
   const uptimeLabel = totalUptimeMinutes === undefined ? text.serverUptime : totalOnline;
@@ -93,7 +91,7 @@ export function ServerCard({ server, titleHref, active, children, details, compa
   }
 
   return (
-    <article className="server-card" data-compact={compact || undefined} aria-labelledby={nameId}>
+    <article className="server-card" aria-labelledby={nameId}>
       <div className="server-card-header">
         {address ? (
           <button className="server-card-logo" type="button" aria-label={copyLabel} title={copyLabel} onClick={copyAddress}>
@@ -111,9 +109,9 @@ export function ServerCard({ server, titleHref, active, children, details, compa
                   dateStyle: 'short', timeStyle: 'short',
                 }).format(lastSeen)}</time>
               </>} />}
-            <Heading id={nameId}>{titleHref
+            <h3 id={nameId}>{titleHref
               ? <a href={titleHref} onClick={followPageLink} aria-current={active ? 'true' : undefined}>{name}</a>
-              : name}</Heading>
+              : name}</h3>
             <button className="server-card-disclosure" type="button"
               aria-label={details?.label ?? `${name} · ${text.information}`}
               title={text.information} aria-expanded={expanded} aria-controls={nameId + '-details'}
@@ -122,7 +120,7 @@ export function ServerCard({ server, titleHref, active, children, details, compa
           {showDescription && <p className="server-card-motd">
             {motdParts.map(part => <span key={part.start} style={part.style}>{part.text}</span>)}
           </p>}
-          {showModpack && <p className="server-card-modpack"><span>{text.serverModpack}</span> {modpack}</p>}
+          {modpack && <p className="server-card-modpack"><span>{text.serverModpack}</span> {modpack}</p>}
         </div>
       </div>
 
@@ -142,17 +140,17 @@ export function ServerCard({ server, titleHref, active, children, details, compa
       {children}
       <div className="server-card-details" id={nameId + '-details'} hidden={!expanded}>
         {expanded && (
-          <dl className="server-card-stats" data-grid={!compact || undefined}>
+          <dl className="server-card-stats">
             <div>
-              <dt title={compact ? undefined : text.serverPlayers}>{text.serverPlayers}</dt>
+              <dt title={text.serverPlayers}>{text.serverPlayers}</dt>
               <dd>{displayedPlayers === undefined ? unavailableStat : formatNumber.format(displayedPlayers)}
                 {players?.max !== undefined && ` / ${formatNumber.format(players.max)}`}</dd>
             </div>
-            {!compact && !server.uptimeUnavailable && <div>
-              <dt title={uptimeLabel}>{uptimeLabel}</dt>
-              <dd>{displayedUptime === undefined ? unavailableStat : formatDuration(displayedUptime, language)}</dd>
-            </div>}
-            {!compact && !server.uptimeUnavailable && <>
+            {!server.uptimeUnavailable && <>
+              <div>
+                <dt title={uptimeLabel}>{uptimeLabel}</dt>
+                <dd>{displayedUptime === undefined ? unavailableStat : formatDuration(displayedUptime, language)}</dd>
+              </div>
               <div>
                 <dt title={worldAgeLabel}>{worldAgeLabel}</dt>
                 <dd data-world-ticks={worldGameTimeTicks}>{worldAge ? <ServerHint className="server-card-world-age"

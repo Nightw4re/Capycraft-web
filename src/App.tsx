@@ -227,7 +227,6 @@ export function App({ animate = true }: { animate?: boolean }) {
         onRecipePositionChange={changeRecipePosition} onOpenIngredient={openIngredient} onCloseIngredient={closeIngredient} />}
       {page === 'home' && <PageLayout layout="home">
         <div className="home-main">
-          <ServerOverview activeServer={activeServer} compact />
           <div className="home-feature-row">
             <YuzuClubPanel activeServer={activeServer} />
             <HomeHighlight />
