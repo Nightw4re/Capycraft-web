@@ -19,10 +19,11 @@ import { accountPath } from './src/auth/account.mts';
 import { modLicensesPath } from './src/about/modLicenses.mts';
 import { leaderboardPath } from './src/leaderboard.mts';
 import { devPlayerFixtures } from './scripts/devPlayers.mts';
+import { armoryPath } from './src/equipment/armory.mts';
 
 const apiOrigin = 'http://127.0.0.1:8787';
 const apiPaths = [serverDirectoryPath, '/api/players', achievementsPath, questsPath, ponderPath, itemSearchPath,
-  itemRecipeUsesPath, modLicensesPath, leaderboardPath, '/api/donations', '/api/supporters'];
+  itemRecipeUsesPath, modLicensesPath, leaderboardPath, armoryPath, '/api/donations', '/api/supporters'];
 const proxy = {
   [`^${accountPath}(?:\\?|$)`]: { target: apiOrigin, xfwd: true },
   [`^${liveUpdatesPath}$`]: { target: apiOrigin, ws: true },

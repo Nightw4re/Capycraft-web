@@ -26,11 +26,6 @@ function nameHash(name: string) {
 }
 
 export async function loadPortraitSkin(name: string, signal: AbortSignal, profile = false, bundledSkin?: PortraitPlayer): Promise<PortraitSkin> {
-  const texture = document.createElement('canvas');
-  texture.width = texture.height = 64;
-  const textureContext = texture.getContext('2d');
-  if (!textureContext) throw new Error('Canvas is unavailable');
-
   const bundled = bundledSkin ?? portraitCast.find(player => player.name.toLowerCase() === name.toLowerCase());
   let source = bundled?.skin.href;
   let model = bundled?.model;
@@ -47,17 +42,24 @@ export async function loadPortraitSkin(name: string, signal: AbortSignal, profil
     source = objectUrl;
   }
   try {
-    const skin = new Image();
-    skin.src = source;
-    await skin.decode();
-    const legacy = skin.naturalHeight === 32;
-    if (skin.naturalWidth !== 64 || (!legacy && skin.naturalHeight !== 64)) throw new Error(`Invalid Java skin for ${name}`);
-    textureContext.clearRect(0, 0, 64, 64);
-    textureContext.drawImage(skin, 0, 0);
-    return { pixels: textureContext.getImageData(0, 0, 64, 64).data, model: legacy ? 'legacy' : model ?? 'classic' };
+    return await decodePortraitSkin(source, model);
   } finally {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
+}
+
+export async function decodePortraitSkin(source: string, model: PortraitSkin['model'] = 'classic'): Promise<PortraitSkin> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const legacy = image.naturalHeight === 32;
+  if (image.naturalWidth !== 64 || (!legacy && image.naturalHeight !== 64)) throw new Error('Invalid Java skin');
+  const texture = document.createElement('canvas');
+  texture.width = texture.height = 64;
+  const context = texture.getContext('2d');
+  if (!context) throw new Error('Canvas is unavailable');
+  context.drawImage(image, 0, 0);
+  return { pixels: context.getImageData(0, 0, 64, 64).data, model: legacy ? 'legacy' : model };
 }
 
 export async function playPortrait(

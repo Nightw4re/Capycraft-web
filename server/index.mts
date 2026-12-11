@@ -16,6 +16,8 @@ import { checkWebcraftTokens, instanceDirectory, itemCatalogDirectories, loadIns
 import { catalogPrefix, readCatalogResource, serveCatalog } from './itemCatalog.mts';
 import { createItemPages } from './itemPages.mts';
 import { createServerDirectory, serverDirectoryPath } from './serverDirectory.mts';
+import { createArmory } from './armory.mts';
+import { armoryPath } from '../src/equipment/armory.mts';
 import { attachLiveUpdates } from './liveUpdates.mts';
 import { defaultAlias } from '../src/minecraftServers.mjs';
 import { createPlayerSkins } from './playerSkins.mts';
@@ -252,6 +254,7 @@ const hasLegacyPlayerFeed = feeds.some(feed => feed.server === defaultAlias);
 const directory = createServerDirectory(database, instances, () => hasLegacyPlayerFeed, catalogs);
 const onlinePlayers = createOnlinePlayers(instances, playerStats, (server, name) => privacy.hasHidden(server, name, 'lastSeen'));
 const equipment = createLocalEquipment(database, process.env);
+const serveArmory = createArmory(instances, catalogs, process.env.CAPYCRAFT_LOCAL_EQUIPMENT_URL);
 
 const api = createServer(async (request, response) => {
   const path = request.url?.split('?', 1)[0];
@@ -260,6 +263,7 @@ const api = createServer(async (request, response) => {
   if (path === supportersPath) return void supporters.serve(request, response);
   if (path === modLicensesPath) return modLicenses.serve(request, response);
   if (path === leaderboardPath) return void serveLeaderboard(request, response);
+  if (path === armoryPath) return void serveArmory(request, response);
   if (serveItemPage(request, response, path)) return;
   if (path === serverDirectoryPath) return void directory.serve(request, response);
   if (path === achievementsPath) return void serveAchievements(request, response);

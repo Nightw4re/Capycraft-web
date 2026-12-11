@@ -684,7 +684,7 @@
   margin-block-start: 0.25rem;
 }
 
-.item-tooltip [data-obfuscated] {
+:is(.item-tooltip, .item-tooltip-inline) [data-obfuscated] {
   filter: blur(0.12em);
 }
 
@@ -696,7 +696,7 @@
   font-size: 0.8125rem;
 }
 
-:is(.item-tooltip, .item-detail) code {
+:is(.item-tooltip, .item-tooltip-inline, .item-detail) code {
   display: block;
   margin-block-start: 0.2rem;
   color: var(--muted-text-color);

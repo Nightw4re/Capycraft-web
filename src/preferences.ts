@@ -6,27 +6,11 @@ import lv from './locales/lv';
 import tlh from './locales/tlh';
 import uk from './locales/uk';
 
-export const dyeColors = {
-  white: '#f9fffe',
-  orange: '#f9801d',
-  magenta: '#c74ebd',
-  'light-blue': '#3ab3da',
-  yellow: '#fed83d',
-  lime: '#80c71f',
-  pink: '#f38baa',
-  gray: '#474f52',
-  'light-gray': '#9d9d97',
-  cyan: '#169c9c',
-  purple: '#8932b8',
-  blue: '#3c44aa',
-  brown: '#835432',
-  green: '#5e7c16',
-  red: '#b02e26',
-  black: '#1d1d21',
-} as const;
+import { minecraftDyes, type DyeColor } from './dyeColors.mts';
 
-export type ButtonColor = keyof typeof dyeColors;
-export const buttonColors = Object.keys(dyeColors) as ButtonColor[];
+export { dyeColors } from './dyeColors.mts';
+export type ButtonColor = DyeColor;
+export const buttonColors = minecraftDyes;
 const standardLanguageOptions = [
   { value: 'en', label: 'English', lang: 'en', flag: 'gb' },
   { value: 'cs', label: 'Čeština', lang: 'cs', flag: 'cz' },

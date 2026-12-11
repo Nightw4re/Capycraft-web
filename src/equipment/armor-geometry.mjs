@@ -72,17 +72,20 @@ export function createArmorScene(canvas, geometry) {
   const tilt = uniform("tilt");
   const textured = uniform("textured");
   const halfTexel = uniform("halfTexel");
+  const extentUniform = uniform("extent");
   const wardrobe = Object.fromEntries([...meshNames, ...skinMeshes].filter(name => validMesh(geometry.meshes[name]))
     .map(name => [name, meshBuffer(gl, geometry.meshes[name])]));
   const { center, height } = bounds(geometry.meshes.mannequin);
-  const extent = height * 0.58;
+  const minimumExtent = height * 0.58;
+  const aspect = canvas.width / canvas.height;
   gl.uniform3fv(uniform("center"), center);
-  gl.uniform2f(uniform("extent"), extent * canvas.width / canvas.height, extent);
+  gl.uniform2f(extentUniform, minimumExtent * aspect, minimumExtent);
 
   gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(uniform("atlas"), 0);
   const textures = new Map();
-  const equipped = new Set();
+  const equipped = new Map();
+  const customMeshes = new Map();
   let skinModel;
 
   function upload(name, image) {
@@ -121,10 +124,21 @@ export function createArmorScene(canvas, geometry) {
   return {
     equip(layers) {
       equipped.clear();
-      for (const [slot, atlas] of layers) {
-        upload(slot, atlas);
-        equipped.add(slot);
+      let extent = minimumExtent;
+      for (const [slot, atlas, custom] of layers) {
+        const key = custom ? slot + "/" + custom : slot;
+        if (custom && !customMeshes.has(custom)) {
+          const vertices = geometry.meshes[custom];
+          if (!validMesh(vertices)) continue;
+          customMeshes.set(custom, { ...meshBuffer(gl, vertices), extent: customExtent(vertices, center, aspect) });
+        }
+        if (custom) extent = Math.max(extent, customMeshes.get(custom).extent);
+        upload(key, atlas);
+        const parts = equipped.get(slot) ?? [];
+        parts.push([custom, key]);
+        equipped.set(slot, parts);
       }
+      gl.uniform2f(extentUniform, extent * aspect, extent);
     },
     setSkin(skin) {
       skinModel = skin ? (skin.slim && wardrobe.mannequin_slim ? "slim" : "classic") : undefined;
@@ -141,12 +155,14 @@ export function createArmorScene(canvas, geometry) {
       const overlay = slim ? wardrobe.skin_overlay_slim : wardrobe.skin_overlay;
       if (skinModel && overlay) drawMesh(overlay, "skin");
       for (const slot of armorSlots) {
-        if (equipped.has(slot)) drawMesh(wardrobe[slot], slot);
+        for (const [custom, key] of equipped.get(slot) ?? []) {
+          drawMesh(custom ? customMeshes.get(custom) : wardrobe[slot], key);
+        }
       }
     },
     dispose() {
       for (const { handle } of textures.values()) gl.deleteTexture(handle);
-      for (const { vertices, triangles } of Object.values(wardrobe)) {
+      for (const { vertices, triangles } of [...Object.values(wardrobe), ...customMeshes.values()]) {
         gl.deleteBuffer(vertices);
         gl.deleteBuffer(triangles);
       }
@@ -199,6 +215,16 @@ function bounds(vertices) {
     }
   }
   return { center: min.map((value, axis) => (value + max[axis]) / 2), height: max[1] - min[1] };
+}
+
+function customExtent(vertices, center, aspect) {
+  let extent = 0;
+  for (let offset = 0; offset < vertices.length; offset += stride) {
+    const horizontal = Math.hypot(vertices[offset] - center[0], vertices[offset + 2] - center[2]);
+    const vertical = vertices[offset + 1] - center[1];
+    extent = Math.max(extent, horizontal / aspect, Math.hypot(horizontal, vertical));
+  }
+  return extent * 1.04;
 }
 
 function makeProgram(gl) {

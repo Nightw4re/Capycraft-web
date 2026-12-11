@@ -1,16 +1,11 @@
 import type { EquipmentLoadout } from './contract.mts';
 import { createArmorScene } from './armor-geometry.mjs';
 import type { PortraitSkin } from '../portrait/skinGeometry';
+import { armorTextureHash, type ArmorDesign } from './armory.mts';
 
 const armorSlots = ['legs', 'feet', 'chest', 'head'] as const;
-const textureHash = /^[a-f0-9]{64}$/;
 const honeyBeeLeggings = new Set(['the_bumblezone:honey_bee_leggings_1', 'the_bumblezone:honey_bee_leggings_2']);
 const honeyBeeFallbackDye = 0xd89a35;
-
-type Layer = { texture: string; tint?: number };
-type Piece = { id: string; slot: string; layers: Layer[]; profile: string };
-type Trim = { material: string; pattern: string; texture: string; decal?: boolean };
-type ArmorDesign = { version: number; pieces: Piece[]; profiles: Record<string, Trim[]> };
 
 function surface(width: number, height: number) {
   const canvas = document.createElement('canvas');
@@ -23,7 +18,7 @@ function surface(width: number, height: number) {
 }
 
 // WebCraft's geometry uses independent left limbs, including for legacy skins.
-function skinAtlas(skin: PortraitSkin) {
+export function skinAtlas(skin: PortraitSkin) {
   const atlas = surface(64, 64);
   atlas.putImageData(new ImageData(new Uint8ClampedArray(skin.pixels), 64, 64), 0, 0);
   if (skin.model === 'legacy') {
@@ -50,9 +45,8 @@ function armorFrameWidth(image: HTMLImageElement) {
   return image.width % width === 0 ? width : image.width;
 }
 
-function drawLayer(atlas: CanvasRenderingContext2D, image: HTMLImageElement, tint?: number) {
+function drawLayer(atlas: CanvasRenderingContext2D, image: HTMLImageElement, tint?: number, frameWidth = armorFrameWidth(image)) {
   const { width, height } = atlas.canvas;
-  const frameWidth = armorFrameWidth(image);
   if (tint === undefined) {
     atlas.drawImage(image, 0, 0, frameWidth, image.height, 0, 0, width, height);
     return;
@@ -90,60 +84,7 @@ export async function loadArmorPreview(canvas: HTMLCanvasElement, server: string
   ]);
   if (design.version !== 1) return;
 
-  const textures = new Map<string, Promise<HTMLImageElement>>();
-  function texture(hash: string) {
-    if (!textureHash.test(hash)) throw new Error('Invalid armor texture');
-    let pending = textures.get(hash);
-    if (!pending) {
-      pending = fetchAsset('armor-texture', hash).then(async response => {
-        const url = URL.createObjectURL(await response.blob());
-        try {
-          const image = new Image();
-          image.src = url;
-          await image.decode();
-          if (image.width > 1024 || image.height > 1024) throw new Error('Invalid armor texture size');
-          return image;
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      });
-      textures.set(hash, pending);
-    }
-    return pending;
-  }
-
-  const layers = await Promise.all(armorSlots.map(async slot => {
-    const item = slots[slot];
-    if (!item) return;
-    const exact = design.pieces.find(piece => piece.id === item.id && piece.slot === slot);
-    const useHoneyBeeFallback = !exact && slot === 'legs' && honeyBeeLeggings.has(item.id);
-    const piece = useHoneyBeeFallback
-      ? design.pieces.find(piece => piece.id === 'minecraft:leather_leggings' && piece.slot === slot)
-      : exact;
-    if (!piece?.layers.length) return;
-    try {
-      const trim = item.trim && design.profiles[piece.profile]?.find(entry =>
-        entry.material === item.trim?.material && entry.pattern === item.trim?.pattern);
-      const [base, decoration] = await Promise.all([
-        Promise.all(piece.layers.map(layer => texture(layer.texture))),
-        trim && texture(trim.texture).catch(() => undefined),
-      ]);
-      const atlas = surface(Math.max(...base.map(armorFrameWidth), decoration ? armorFrameWidth(decoration) : 0),
-        Math.max(...base.map(image => image.height), decoration?.height ?? 0));
-      base.forEach((image, index) => {
-        const tint = piece.layers[index].tint;
-        drawLayer(atlas, image, tint === undefined ? undefined : item.dye ?? (useHoneyBeeFallback ? honeyBeeFallbackDye : tint));
-      });
-      if (decoration) {
-        atlas.globalCompositeOperation = trim?.decal ? 'source-atop' : 'source-over';
-        drawLayer(atlas, decoration);
-      }
-      return [slot, atlas.canvas] as const;
-    } catch {
-      return undefined;
-    }
-  }));
-  const equipped = layers.filter(layer => layer !== undefined);
+  const equipped = await loadArmorAtlases(design, slots, armorTextureLoader(hash => fetchAsset('armor-texture', hash)));
   if (signal.aborted || equipped.length === 0) return;
   const atlas = skinAtlas(skin);
   const scene = createArmorScene(canvas, geometry);
@@ -155,5 +96,117 @@ export async function loadArmorPreview(canvas: HTMLCanvasElement, server: string
   } catch (error) {
     scene.dispose();
     throw error;
+  }
+}
+
+export function armorTextureLoader(fetchTexture: (hash: string) => Promise<Response>) {
+  const textures = new Map<string, Promise<HTMLImageElement>>();
+  return (hash: string) => {
+    if (!armorTextureHash.test(hash)) throw new Error('Invalid armor texture');
+    let pending = textures.get(hash);
+    if (!pending) {
+      pending = fetchTexture(hash).then(async response => {
+        if (!response.ok) throw new Error('Armor texture unavailable');
+        const url = URL.createObjectURL(await response.blob());
+        try {
+          const image = new Image();
+          image.src = url;
+          await image.decode();
+          if (image.width > 1024 || image.height > 1024) throw new Error('Invalid armor texture size');
+          return image;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }).catch(error => {
+        textures.delete(hash);
+        throw error;
+      });
+      textures.set(hash, pending);
+    }
+    return pending;
+  };
+}
+
+export async function loadArmorAtlases(design: ArmorDesign, slots: EquipmentLoadout['slots'],
+  texture: (hash: string) => Promise<HTMLImageElement>, requireComplete = false) {
+  type EquippedLayer = readonly [typeof armorSlots[number], HTMLCanvasElement, string?];
+  const layers = await Promise.all(armorSlots.map(async slot => {
+    const item = slots[slot];
+    if (!item) return;
+    const exact = design.pieces.find(piece => piece.id === item.id && piece.slot === slot);
+    const useHoneyBeeFallback = !exact && slot === 'legs' && honeyBeeLeggings.has(item.id);
+    const piece = useHoneyBeeFallback
+      ? design.pieces.find(piece => piece.id === 'minecraft:leather_leggings' && piece.slot === slot)
+      : exact;
+    if (!piece?.layers.length) return;
+    try {
+      const visibleLayers = piece.layers.filter(layer => !layer.requiresDye || item.dye !== undefined);
+      if (!visibleLayers.length) return;
+      if (piece.layers[0].mesh) {
+        return await Promise.all(visibleLayers.map(async (layer): Promise<EquippedLayer> => {
+          const image = await texture(layer.texture);
+          const atlas = surface(image.width, image.height);
+          drawLayer(atlas, image, layer.tint === undefined ? undefined : item.dye ?? layer.tint, image.width);
+          return [slot, atlas.canvas, layer.mesh];
+        }));
+      }
+      const trim = item.trim && design.profiles[piece.profile]?.find(entry =>
+        entry.material === item.trim?.material && entry.pattern === item.trim?.pattern);
+      const [base, decoration] = await Promise.all([
+        Promise.all(visibleLayers.map(layer => texture(layer.texture))),
+        trim && (requireComplete ? texture(trim.texture) : texture(trim.texture).catch(() => undefined)),
+      ]);
+      const frameWidth = piece.mesh ? (image: HTMLImageElement) => image.width : armorFrameWidth;
+      const atlas = surface(Math.max(...base.map(frameWidth), decoration ? armorFrameWidth(decoration) : 0),
+        Math.max(...base.map(image => image.height), decoration?.height ?? 0));
+      base.forEach((image, index) => {
+        const tint = visibleLayers[index].tint;
+        drawLayer(atlas, image, tint === undefined ? undefined : item.dye ?? (useHoneyBeeFallback ? honeyBeeFallbackDye : tint),
+          frameWidth(image));
+      });
+      if (decoration) {
+        atlas.globalCompositeOperation = trim?.decal ? 'source-atop' : 'source-over';
+        drawLayer(atlas, decoration);
+      }
+      return [[slot, atlas.canvas, piece.mesh] satisfies EquippedLayer];
+    } catch (error) {
+      if (requireComplete) throw error;
+      return undefined;
+    }
+  }));
+  return layers.flatMap(layer => layer ?? []);
+}
+
+export function drawArmorFront(canvas: HTMLCanvasElement, projection: NonNullable<ArmorDesign['projection']>,
+  layers: Awaited<ReturnType<typeof loadArmorAtlases>>, skin: PortraitSkin) {
+  const scale = 8;
+  canvas.width = projection.width * scale;
+  canvas.height = projection.height * scale;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.imageSmoothingEnabled = false;
+  const player = skinAtlas(skin);
+  const faces = [[8, 8, 40, 8], [20, 20, 20, 36], [44, 20, 44, 36],
+    [36, 52, 52, 52], [4, 20, 4, 36], [20, 52, 4, 52]];
+  projection.mannequin.forEach(([, , width, height, x, y], index) => {
+    const face = faces[index];
+    if (!face) return;
+    const [u, v, outerU, outerV] = face;
+    const slimArm = skin.model === 'slim' && (index === 2 || index === 3);
+    const faceWidth = slimArm ? width - 1 : width;
+    const left = (x + (slimArm && index === 2 ? 1 : 0)) * scale;
+    context.drawImage(player, u, v, faceWidth, height, left, y * scale, faceWidth * scale, height * scale);
+    context.drawImage(player, outerU, outerV, faceWidth, height, left, y * scale, faceWidth * scale, height * scale);
+  });
+  for (const [slot, atlas, custom] of layers) {
+    if (custom) continue;
+    for (const [u, v, width, height, x, y, mirror] of projection.slots[slot]) {
+      context.save();
+      context.translate((x + (mirror ? width : 0)) * scale, y * scale);
+      if (mirror) context.scale(-1, 1);
+      context.drawImage(atlas, u * atlas.width / 64, v * atlas.height / 32,
+        width * atlas.width / 64, height * atlas.height / 32, 0, 0, width * scale, height * scale);
+      context.restore();
+    }
   }
 }

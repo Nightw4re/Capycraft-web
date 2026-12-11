@@ -42,8 +42,9 @@ async function fixture() {
     'catalog.json': json([
       { id: 'test:gem', name: 'Gem', previewKey, variants: [{ id: 'blue', previewKey: variantKey }] },
       { id: 'test:animated', name: 'Animated', previewKey: animationKey },
+      { id: 'test:helmet', name: 'Helmet' },
     ]),
-    'catalog-data/recipe-item-previews.json': json({ 'test:external': variantKey }),
+    'catalog-data/recipe-item-previews.json': json({ 'test:external': variantKey, 'test:helmet': variantKey }),
     'catalog-data/advancement-previews.json': json({ 'test:advancement': previewKey }),
     [`previews/${animationKey}.png`]: red,
     [`animations/${animationKey}.webp`]: animation,
@@ -107,7 +108,10 @@ for (const useSqlite of [false, true]) {
     assert.equal(gem.icon, gemIcon);
     const details = await readJson(`details/${gem.detail}.json`);
     assert.equal(details.variants[0].icon, variantIcon);
-    assert.deepEqual(await readJson(`payloads/${manifest.recipeItemIcons}.json`), { 'test:external': variantIcon });
+    assert.deepEqual(await readJson(`payloads/${manifest.recipeItemIcons}.json`), {
+      'test:external': variantIcon,
+      'test:helmet': variantIcon,
+    });
     assert.deepEqual(await readJson(`payloads/${manifest.advancementIcons}.json`), { 'test:advancement': gemIcon });
     const search = new URL(`https://example.test/api/item-search?revision=${firstRevision}&index=${manifest.search}&language=en&page=0&q=gem`);
     const searchResult = await request((req, res) => createItemSearch(directory)(req, res, search));

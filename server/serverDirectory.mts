@@ -255,7 +255,7 @@ export function createServerDirectory(
         const achievements = webcraft?.achievements && tabs.includes('achievements');
         const quests = webcraft?.quests && tabs.includes('quests');
         const items = tabs.includes('items') && publishedCatalogs.has(alias);
-        const availableTabs = { items, players: onlinePlayers, achievements, quests };
+        const availableTabs = { items, players: onlinePlayers, achievements, quests, armory: true };
         return {
           alias, ...(name ? { name } : {}), status: snapshot.status, lastSeenAt: snapshot.lastSeenAt,
           tabs: tabs.filter(tab => availableTabs[tab]),

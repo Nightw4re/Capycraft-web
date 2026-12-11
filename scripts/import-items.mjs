@@ -19,6 +19,7 @@ import { ponderStorage } from '../server/ponderStorage.mts';
 import { preparePonderImport } from './import-ponder.mjs';
 import { addRecipeUses, createRecipeUsesIndex, recipeUsesIndexFile } from '../server/recipeUsesIndex.mjs';
 import { recipeUsesDatabasePath, writeStoredRecipeUses } from '../server/recipeUsesStore.mts';
+import { armorGeometryLimit, armorManifestLimit, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
 
 const root = join(import.meta.dirname, '..');
 const itemId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
@@ -38,6 +39,9 @@ const maxPreviewIndexBytes = 16 * 1024 * 1024;
 const recipeDataVersion = 7;
 const previewDataVersion = 4;
 const searchDataVersion = 1;
+const armoryDataVersion = 1;
+const armorDesignPath = /^designs\/webcraft_(?:next_)?designs\/armor(?:_geometry)?\.json$/;
+const armorTexturePath = /^textures\/[a-f0-9]{64}\.png$/;
 const fluidRecipePath = /^catalog-data\/machine-recipes\/fluids\/([a-z0-9_.-]+)\/([a-z0-9_./-]+)\.json$/;
 const catalogDocumentPath = /^catalog-data\/(?:tooltips|stacks|recipes|recipe-tags|machine-recipes\/(?:items|fluids|groups))\/.+\.json$/;
 const bundleRoot = 'catalog-data/bundles/v1/';
@@ -196,7 +200,48 @@ function createPacer() {
   };
 }
 
-async function readArchive(path, store, publish, pace, report, indexedRecipeUses = false) {
+async function importArmory(entries, read, staging, pace) {
+  const designRoot = ['designs/webcraft_designs', 'designs/webcraft_next_designs']
+    .find(folder => entries.has(`${folder}/armor.json`));
+  if (!designRoot) return;
+  const manifest = entries.get(`${designRoot}/armor.json`);
+  const geometry = entries.get(`${designRoot}/armor_geometry.json`);
+  if (manifest.uncompressedSize > armorManifestLimit) throw new Error(`Armor manifest exceeds ${armorManifestLimit} bytes.`);
+  if (geometry?.uncompressedSize > armorGeometryLimit) throw new Error(`Armor geometry exceeds ${armorGeometryLimit} bytes.`);
+  const design = readArmorDesign(JSON.parse((await read(manifest)).toString('utf8')));
+  if (!design) throw new Error('Invalid WebCraft armor design manifest.');
+  const geometryData = geometry && await read(geometry);
+  const meshKeys = new Set(design.pieces.flatMap(piece =>
+    piece.mesh ? [piece.mesh] : piece.layers.flatMap(layer => layer.mesh ? [layer.mesh] : [])));
+  if (meshKeys.size) {
+    const models = geometryData && JSON.parse(geometryData.toString('utf8'));
+    for (const key of meshKeys) {
+      const mesh = models?.version === 1 && models.meshes?.[key];
+      if (!Array.isArray(mesh) || !mesh.length || mesh.length > 16_384 || mesh.length % 32 !== 0 || !mesh.every(Number.isFinite)) {
+        throw new Error(`Missing or invalid worn armor mesh: ${key}`);
+      }
+    }
+  }
+  const output = join(staging, 'armory');
+  await mkdir(join(output, 'textures'), { recursive: true });
+  let total = 0;
+  for (const hash of armorTextures(design)) {
+    const entry = entries.get(`textures/${hash}.png`);
+    if (!entry || entry.uncompressedSize > armorTextureLimit) throw new Error(`Missing or oversized armor texture: ${hash}`);
+    total += entry.uncompressedSize;
+    if (total > 64 * 1024 * 1024) throw new Error('Armor textures exceed the import limit.');
+    const png = await read(entry, true);
+    if (!png.subarray(0, pngSignature.length).equals(pngSignature) || digest(png) !== hash) {
+      throw new Error(`Invalid armor texture: ${hash}`);
+    }
+    await writeFile(join(output, 'textures', `${hash}.png`), png);
+    await pace();
+  }
+  if (geometryData) await writeFile(join(output, 'armor_geometry.json'), geometryData);
+  await writeFile(join(output, 'armor.json'), JSON.stringify(design));
+}
+
+async function readArchive(path, store, publish, pace, report, indexedRecipeUses = false, staging) {
   const zipStarted = performance.now();
   const zip = await yauzl.openPromise(path, { autoClose: false, strictFileNames: true });
   const entries = new Map();
@@ -213,7 +258,8 @@ async function readArchive(path, store, publish, pace, report, indexedRecipeUses
       if (name !== 'format.txt' && name !== 'catalog.json' && name !== recipeItemPreviewPath && name !== advancementPreviewPath
         && name !== atlasIndexPath && !atlasPath.test(name)
         && !previewPath.test(name) && !fluidTexturePath.test(name)
-        && !catalogDocumentPath.test(name) && !bundlePath.test(name)) continue;
+        && !catalogDocumentPath.test(name) && !bundlePath.test(name)
+        && !(staging && (armorDesignPath.test(name) || armorTexturePath.test(name)))) continue;
       if (entries.has(name)) throw new Error(`Duplicate export entry: ${name}`);
       entries.set(name, entry);
       if (fluidRecipePath.test(name)) fluidRecipePaths.add(name);
@@ -242,6 +288,7 @@ async function readArchive(path, store, publish, pace, report, indexedRecipeUses
     if (!index) throw new Error('The archive has no catalog. Choose “Export item catalog and inventory” in WebCraft.');
     const rows = JSON.parse((await read(index)).toString());
     if (!Array.isArray(rows)) throw new Error('Expected an array in catalog.json.');
+    if (staging) await importArmory(entries, read, staging, pace);
 
     const atlasStarted = performance.now();
     const { atlases, icons: atlasIcons } = await importPreviewAtlases(entries, read, store, pace);
@@ -502,8 +549,9 @@ async function readArchive(path, store, publish, pace, report, indexedRecipeUses
       }
       if (Object.keys(icons).length) return writeJson(store, 'payloads', icons);
     }
+    const listedWithPreview = new Set(rows.filter(row => typeof row.previewKey === 'string').map(row => row.id));
     const previewIndexes = {
-      recipeItemIcons: await importPreviewIndex(recipeItemPreviewPath, seen),
+      recipeItemIcons: await importPreviewIndex(recipeItemPreviewPath, listedWithPreview),
       advancementIcons: await importPreviewIndex(advancementPreviewPath),
     };
     const fluids = new Map();
@@ -788,7 +836,7 @@ export async function importRevision(output, archive, sourceHash, active, revisi
       await replaceCatalogJson(output, manifestName, manifest);
       partial = manifest;
     } : undefined;
-    const result = await readArchive(archive, store, publish, createPacer(), report, useSqlite);
+    const result = await readArchive(archive, store, publish, createPacer(), report, useSqlite, staging);
     await report.setStage('publishing', 'publishing', 'Verify source archive');
     if (await hashArchive(archive) !== sourceHash) throw new Error('The WebCraft archive changed during import. Run the import again.');
     await report.setStep('Write catalog indexes and publish revision');
@@ -801,6 +849,7 @@ export async function importRevision(output, archive, sourceHash, active, revisi
     store.close?.();
     store = undefined;
     current.publishedAt = Date.now();
+    current.armoryDataVersion = armoryDataVersion;
     const json = JSON.stringify(current);
     await writeFile(join(staging, manifestName), json);
     await writeFile(join(staging, 'import-metrics.json'), JSON.stringify(metrics));
@@ -867,7 +916,8 @@ async function importArchive(output, source, skipCurrent, useSqlite, server) {
           active = await activeManifest(output);
           const storage = useSqlite ? catalogStorage : undefined;
           catalogUnchanged = skipCurrent && active?.version === layout.version && active.recipeDataVersion === recipeDataVersion
-            && active.previewDataVersion === previewDataVersion && active.searchDataVersion === searchDataVersion && active.storage === storage
+            && active.previewDataVersion === previewDataVersion && active.searchDataVersion === searchDataVersion
+            && active.armoryDataVersion === armoryDataVersion && active.storage === storage
             && active.state === 'ready' && active.sourceHash === sourceHash && Array.isArray(active.tooltipShortcuts)
             && revisionId.test(active.revision) && (!useSqlite || hasCatalogDatabase(join(output, 'revisions', active.revision)));
           if (!catalogUnchanged) plan.push('items', 'recipe-index');

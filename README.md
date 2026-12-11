@@ -14,6 +14,7 @@ The [development guide](docs/development.md#local-development) covers Node.js, s
 | Change navigation, set up UI previews, or update artwork | [Site UI and artwork](docs/site-ui.md) · [Storybook](docs/development.md#storybook) |
 | Configure a WebCraft server or its directory feed | [WebCraft instances](docs/webcraft-instances.md) |
 | Work on players, history, achievements, quests, or equipment | [Players and progress](docs/players.md) · [Local equipment](docs/local-equipment.md) |
+| Publish armor, models, and trims for a server’s Armory | [Armory](docs/armory.md) |
 | Update sign-in or link Minecraft accounts | [Clerk and Minecraft linking](docs/account-sign-in.md) |
 | Review personal-data processing before publishing a privacy notice | [Privacy requirements audit](docs/privacy-audit.md) |
 | Track planned project work | [Project TODO](TODO.md) |

@@ -18,6 +18,8 @@ Capycraft copies exported atlas pages into either catalog storage mode and uses 
 
 Advancement icons use the archive's advancement preview index when available, including stack-specific models and items outside the visible catalog. Export **Items and previews** with a current WebCraft client in a singleplayer world with the matching modpack and datapacks for complete coverage. Older archives can supply the item's ordinary catalog image. Each category uses the icon of its root advancement.
 
+The same archive can publish [Armory designs](armory.md) for the selected instance. The importer takes the armor manifest, geometry, and referenced textures from the design section.
+
 ### Inbox lifecycle
 
 The Node API creates the inbox and checks for `previews.zip` at startup and every 30 seconds. It takes the ZIP into processing and skips checks while an import is running. A new ZIP can wait in the inbox for the next check. After publishing a catalog or finding that the archive matches the active catalog, the importer removes the submitted copy. A failed archive is kept as `.failed.zip` until the next failure replaces it or the next success removes it. To use another inbox location, set `CAPYCRAFT_ITEM_IMPORT_DIR` in `.env.local` or the service environment. Keep the inbox outside `public/`, `dist/`, and the live catalog directory.
