@@ -11,6 +11,57 @@ type Cached = { started_at: number; mods: string };
 const feedPath = '/api/v1/internal/mod-attributions';
 const clockTolerance = 5000;
 const retryInterval = 60_000;
+const fetchTimeout = 10_000;
+const errorBodyLimit = 4096;
+const errorCode = /^[a-z0-9_]{1,64}$/;
+type Log = Pick<Console, 'info' | 'warn'>;
+
+// Reads at most errorBodyLimit bytes of an error response and returns its WebCraft error code, if any.
+async function readErrorCode(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (length <= errorBodyLimit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      length += value.length;
+    }
+  } catch {
+    return;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  if (length > errorBodyLimit) return;
+  try {
+    const body: unknown = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return isRecord(body) && typeof body.error === 'string' && errorCode.test(body.error) ? body.error : undefined;
+  } catch {
+    return;
+  }
+}
+
+function describeStatus(status: number, code: string | undefined) {
+  if (status === 404) return 'the mod attribution feed was not found; enable modAttributionsEnabled in webcraft-server.toml'
+    + ' or update WebCraft';
+  if (status === 401 || status === 403) return 'WebCraft rejected the configured token';
+  if (code === 'mod_attributions_loading') return 'WebCraft is still collecting mod attributions';
+  if (code === 'mod_attributions_unavailable') return 'WebCraft reports mod attributions as unavailable';
+  if (status === 429) return 'WebCraft rate-limited the request';
+  return status >= 500 ? 'WebCraft reported a server error' : 'WebCraft rejected the request';
+}
+
+// Names the failure without echoing error messages, which can contain response text.
+function describeError(error: unknown) {
+  if (!(error instanceof Error)) return 'unexpected error';
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return `no response within ${fetchTimeout / 1000} s`;
+  if (error instanceof SyntaxError) return 'the response was not valid JSON';
+  const code = isRecord(error.cause) && typeof error.cause.code === 'string' && /^[A-Z_]{1,32}$/.test(error.cause.code)
+    ? error.cause.code : undefined;
+  return code ? `connection failed (${code})` : `request failed (${error.name})`;
+}
 
 export function readModLicenses(payload: unknown): ModLicense[] | undefined {
   if (!isRecord(payload) || payload.schemaVersion !== 1 || typeof payload.generatedAt !== 'string'
@@ -45,7 +96,16 @@ export function readModLicenses(payload: unknown): ModLicense[] | undefined {
   return mods;
 }
 
-export function createModLicenses(database: DatabaseSync, instances: ReadonlyMap<string, Instance>) {
+export function createModLicenses(database: DatabaseSync, instances: ReadonlyMap<string, Instance>, log: Log = console) {
+  // One line per outcome and server session: minute-by-minute retries of the same failure stay quiet,
+  // while a changed outcome or a server restart is logged again.
+  const reported = new Map<string, string>();
+  const report = (alias: string, startedAt: number, level: 'info' | 'warn', message: string) => {
+    const key = `${startedAt}\n${message}`;
+    if (reported.get(alias) === key) return;
+    reported.set(alias, key);
+    log[level](`Mod licenses for ${alias}: ${message}`);
+  };
   database.exec(`CREATE TABLE IF NOT EXISTS mod_licenses (
     server TEXT PRIMARY KEY, origin TEXT NOT NULL, started_at INTEGER NOT NULL, mods TEXT NOT NULL
   ) STRICT`);
@@ -92,25 +152,35 @@ export function createModLicenses(database: DatabaseSync, instances: ReadonlyMap
       if (Date.now() < session.retryAt) return;
       const attempt = session;
       attempt.retryAt = Date.now() + retryInterval;
+      const retry = () => attempt.retryAt === Infinity ? 'not retrying until the server restarts'
+        : `retrying in ${retryInterval / 1000} s`;
+      let stage = 'request';
       attempt.pending = (async () => {
         try {
           const response = await fetch(new URL(feedPath, origin), {
             headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
-            redirect: 'error', signal: AbortSignal.timeout(10_000),
+            redirect: 'error', signal: AbortSignal.timeout(fetchTimeout),
           });
           if (!response.ok) {
+            const code = await readErrorCode(response);
             if (response.status === 503) {
-              const info: unknown = await response.json().catch(() => undefined);
-              if (isRecord(info) && info.error === 'mod_attributions_unavailable') attempt.retryAt = Infinity;
-            } else {
-              if (response.status < 500) attempt.retryAt = Infinity;
-              await response.body?.cancel();
+              if (code === 'mod_attributions_unavailable') attempt.retryAt = Infinity;
+            } else if (response.status < 500) {
+              attempt.retryAt = Infinity;
             }
+            const loading = code === 'mod_attributions_loading';
+            report(alias, attempt.startedAt, loading ? 'info' : 'warn', `WebCraft returned HTTP ${response.status}`
+              + `${code ? ` (${code})` : ''}: ${describeStatus(response.status, code)}; ${retry()}.`);
             return;
           }
+          stage = 'response';
           const mods = readModLicenses(await response.json());
-          if (!mods) attempt.retryAt = Infinity;
-          else if (sessions.get(alias) === attempt) {
+          if (!mods) {
+            attempt.retryAt = Infinity;
+            report(alias, attempt.startedAt, 'warn', `WebCraft returned HTTP ${response.status} with an unsupported or invalid mod attribution payload`
+              + ` (schemaVersion 1 expected); ${retry()}.`);
+          } else if (sessions.get(alias) === attempt) {
+            stage = 'save';
             const active = new Set(mods.map(versionKey));
             const previous: ModLicense[] = cached ? JSON.parse(cached.mods) : [];
             database.exec('BEGIN');
@@ -125,9 +195,14 @@ export function createModLicenses(database: DatabaseSync, instances: ReadonlyMap
               throw error;
             }
             published = undefined;
+            report(alias, attempt.startedAt, 'info', `loaded ${mods.length} mods from WebCraft (HTTP ${response.status}).`);
           }
-        } catch {
-          // Retain the last successful snapshot during a feed outage.
+          // Otherwise a newer server session replaced this one while the request ran; its own refresh saves the snapshot.
+        } catch (error) {
+          // Keep the last successful snapshot during a feed outage and retry after retryInterval.
+          const reason = stage === 'save' ? 'could not save the snapshot' : describeError(error);
+          report(alias, attempt.startedAt, 'warn', `${stage === 'request' ? 'request' : stage === 'save' ? 'snapshot' : 'response'} failed:`
+            + ` ${reason}; ${retry()}.`);
         } finally {
           attempt.pending = undefined;
         }
