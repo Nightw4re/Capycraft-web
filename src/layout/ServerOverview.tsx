@@ -23,13 +23,13 @@ function readExpansion() {
   return new Map<string, boolean>();
 }
 
-export function ServerOverview({ servers, activeServer, compact = false }: {
-  servers?: readonly MinecraftServer[]; activeServer?: string; compact?: boolean;
+export function ServerOverview({ servers, activeServer }: {
+  servers?: readonly MinecraftServer[]; activeServer?: string;
 }) {
   const { text } = usePreferences();
   const directory = useServerDirectory();
   const [expansion, setExpansion] = useState(readExpansion);
-  const entries = servers || compact ? [] : directory.servers;
+  const entries = servers ? [] : directory.servers;
   const eligible = entries.filter(server => server.tabs.includes('players')
     || leaderboardCategories.some(category => server.tabs.includes(category)));
   const defaultExpanded = eligible.find(server => server.status === 'ready' && server.alias === activeServer)
@@ -54,16 +54,6 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
     modpack: [server.modpack?.name, server.modpack?.version].filter(Boolean).join(' '),
   }));
   const loading = !servers && !directory.loaded && !directory.unavailable;
-
-  if (compact) {
-    const featured = cards.find(server => server.alias === activeServer)
-      ?? cards.find(server => server.status === 'ready') ?? cards[0];
-    if (!featured && !loading) return null;
-    return <div className="home-server-summary">
-      {featured ? <ServerCard server={featured} compact titleHref={featured.alias ? serverPath(featured.alias) : undefined} />
-        : <ServerCardSkeleton label={text.serverOverviewLoading} compact />}
-    </div>;
-  }
 
   function toggleDetails(alias: string, expanded: boolean) {
     const updated = new Map(expansion).set(alias, !expanded);
@@ -117,8 +107,8 @@ export function ServerOverview({ servers, activeServer, compact = false }: {
   );
 }
 
-function ServerCardSkeleton({ label, compact = false }: { label: string; compact?: boolean }) {
-  return <div className="server-card server-card-skeleton" data-compact={compact || undefined} role="status" aria-label={label}>
+function ServerCardSkeleton({ label }: { label: string }) {
+  return <div className="server-card server-card-skeleton" role="status" aria-label={label}>
     <div className="server-card-header" aria-hidden="true">
       <span className="server-card-logo" />
       <i className="server-card-skeleton-title" />

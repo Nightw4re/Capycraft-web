@@ -80,6 +80,33 @@ test('overview reserves the collapsed card header while its directory is loading
   assert.equal(directoryRequests, 1);
 });
 
+test('home renders one full overview and requests its details once across viewport changes', async t => {
+  const { page, requests } = await openHome(t, { width: 390, height: 844 });
+  const main = page.getByRole('main');
+  const overview = main.getByRole('region', { name: 'Server overview' });
+  const expanded = overview.getByRole('article', { name: 'All the Mods 10' });
+  await expect(expanded.getByRole('link', { name: 'Capy ExamplePlayer' })).toHaveCount(1);
+  const rankings = expanded.getByRole('region', { name: 'Player leaderboard' });
+  await expect(rankings.getByRole('link', { name: 'ExamplePlayer' })).toHaveCount(2);
+
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(main.locator('article.server-card')).toHaveCount(servers.length);
+    await expect(overview.getByRole('article')).toHaveCount(servers.length);
+    await expect(expanded.locator('.server-card-stats > div')).toHaveCount(6);
+  }
+
+  const calls = requests.filter(url => url.pathname === '/api/leaderboard'
+    || (url.pathname === '/api/players' && url.searchParams.has('online')));
+  assert.deepEqual(calls.map(url => [url.pathname, url.searchParams.get('server'), url.searchParams.get('category')])
+    .sort(), [
+    ['/api/leaderboard', 'atm10', 'achievements'],
+    ['/api/leaderboard', 'atm10', 'quests'],
+    ['/api/players', 'atm10', null],
+  ]);
+  assert.ok(requests.filter(url => url.pathname === '/api/servers').length <= 1);
+});
+
 test('collapsed overview cards retain their description and address and hide the statistics', async t => {
   const { page } = await openHome(t, { width: 1280, height: 900 });
   const card = page.getByRole('region', { name: 'Server overview' }).getByRole('article', { name: 'FTB Evolution 2' });

@@ -56,8 +56,6 @@
 }
 
 @media (min-width: 64rem) {
-  .home-server-summary { display: none; }
-
   .page-layout-content[data-layout="home"] {
     align-items: start;
     grid-template-columns: minmax(0, 2fr) minmax(21rem, 1fr);
