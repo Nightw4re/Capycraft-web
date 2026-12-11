@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { createAccountApi } from '../server/accounts.mts';
 import { createAchievements } from '../server/achievements.mts';
 import type { Instance } from '../server/instances.mts';
 import { createLeaderboard } from '../server/leaderboard.mts';
@@ -176,4 +177,58 @@ test('public progress loses access when a preference changes during an upstream 
     assert.equal(upstream.mock.callCount(), before);
   }
   assert.equal(upstream.mock.callCount(), 2);
+});
+
+test('leaderboard privacy follows the category, so hiding inventory keeps a linked player on both boards', async t => {
+  // Regression: the API checked privacy without a category, so any hidden field (here only inventory)
+  // removed a linked player from every Advancements and Quests board on every linked server.
+  const database = new DatabaseSync(':memory:');
+  t.after(() => database.close());
+  database.exec(`
+    CREATE TABLE players (uuid TEXT, name TEXT);
+    CREATE TABLE webcraft_roster (server TEXT, uuid TEXT, name TEXT);
+    CREATE TABLE server_players (server TEXT, uuid TEXT, name TEXT);
+    CREATE TABLE player_stats (server TEXT, uuid TEXT, name TEXT);
+  `);
+  const { privacy } = createAccountApi(database, new Map());
+  database.exec(`
+    INSERT INTO capycraft_accounts VALUES ('clerk', 0);
+    INSERT INTO minecraft_account_links VALUES ('clerk', 'alpha', 'linked-uuid', 'Linked', 'attempt');
+    INSERT INTO minecraft_account_links VALUES ('clerk', 'beta', 'linked-uuid', 'Linked', 'second-attempt');
+  `);
+  const scores: Record<string, number> = { Linked: 536, Unlinked: 485, Other: 348 };
+  const progress = async (_server: string, player: string) => score(player, scores[player]);
+  // The same wiring as server/index.mts
+  const handler = createLeaderboard(instances, async () => Object.keys(scores), { achievements: progress, quests: progress },
+    (server, name, category) => privacy.hasHidden(server, name, category));
+  const board = async (server: string, category: string) => {
+    handler.invalidate(server);
+    const { status, body } = await call(handler, route(server, category));
+    assert.equal(status, 200);
+    return readLeaderboardScores(body)?.map(entry => entry.player);
+  };
+
+  privacy.setGlobal('clerk', true, ['inventory']);
+  assert.equal(privacy.hasHidden('alpha', 'Linked'), true, 'the uncategorized check still reports a hidden field');
+  for (const server of ['alpha', 'beta']) {
+    for (const category of ['achievements', 'quests']) {
+      assert.deepEqual(await board(server, category), ['Linked', 'Unlinked', 'Other'], `${server} ${category}`);
+    }
+  }
+
+  // Hiding one category removes the player from that board only, on every server the global setting covers.
+  privacy.setGlobal('clerk', true, ['inventory', 'achievements']);
+  for (const server of ['alpha', 'beta']) {
+    assert.deepEqual(await board(server, 'achievements'), ['Unlinked', 'Other'], server);
+    assert.deepEqual(await board(server, 'quests'), ['Linked', 'Unlinked', 'Other'], server);
+  }
+
+  // Per-instance settings apply to their own server and category.
+  privacy.setGlobal('clerk', false, []);
+  privacy.setHidden('alpha', 'linked-uuid', ['quests', 'equipment']);
+  privacy.setHidden('beta', 'linked-uuid', ['lastSeen', 'inventory']);
+  assert.deepEqual(await board('alpha', 'quests'), ['Unlinked', 'Other']);
+  assert.deepEqual(await board('alpha', 'achievements'), ['Linked', 'Unlinked', 'Other']);
+  assert.deepEqual(await board('beta', 'quests'), ['Linked', 'Unlinked', 'Other']);
+  assert.deepEqual(await board('beta', 'achievements'), ['Linked', 'Unlinked', 'Other']);
 });
