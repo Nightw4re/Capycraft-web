@@ -7,7 +7,7 @@ const resourceId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
 type Slot = typeof armorySlots[number];
 type Choice = { id: string; name: string; itemId?: string };
 type Layer = { texture: string; tint?: number; mesh?: string; requiresDye?: boolean };
-type Piece = Choice & { slot: Slot; profile: string; layers: Layer[]; mesh?: string };
+type Piece<S extends string = Slot> = Choice & { slot: S; profile: string; layers: Layer[]; mesh?: string };
 type Trim = { material: string; pattern: string; texture: string; decal?: boolean };
 type Tile = [number, number, number, number, number, number, boolean];
 export type ArmorDesign = {
@@ -58,8 +58,8 @@ function layer(value: unknown): value is Layer {
     && (value.requiresDye === undefined || typeof value.requiresDye === 'boolean')
     && (value.mesh === undefined || id(value.mesh));
 }
-function piece(value: unknown): value is Piece {
-  return choice(value) && 'slot' in value && armorySlots.includes(value.slot as Slot)
+function piece<S extends string>(value: unknown, slots: readonly S[]): value is Piece<S> {
+  return choice(value) && 'slot' in value && slots.includes(value.slot as S)
     && 'profile' in value && id(value.profile) && 'layers' in value && layers(value.layers)
     && (!('mesh' in value) || (id(value.mesh) && !value.layers[0].mesh));
 }
@@ -80,19 +80,30 @@ function tiles(value: unknown): value is Tile[] {
     && typeof row[6] === 'boolean');
 }
 
-export function readArmorDesign(value: unknown): ArmorDesign | undefined {
+function readDesign(value: unknown, allowedSlots: readonly (Slot | 'body')[]): ArmorDesign | undefined {
   if (!record(value) || value.version !== 1 || !Array.isArray(value.pieces) || !value.pieces.length
-    || !value.pieces.every(piece) || !record(value.profiles)
+    || !value.pieces.every(row => piece(row, allowedSlots)) || !record(value.profiles)
     || !Object.entries(value.profiles).every(([key, rows]) => id(key) && Array.isArray(rows) && rows.every(trim))
     || !Array.isArray(value.materials) || !value.materials.every(choice)
     || !Array.isArray(value.patterns) || !value.patterns.every(choice)) return;
+  const pieces = value.pieces.filter((row): row is Piece => row.slot !== 'body');
+  if (!pieces.length) return;
   const { projection } = value;
   const slots = record(projection) && projection.slots;
   const validProjection = record(projection) && integer(projection.width, 1, 128) && integer(projection.height, 1, 128)
     && tiles(projection.mannequin) && record(slots) && armorySlots.every(slot => tiles(slots[slot]));
-  return { version: 1, pieces: value.pieces, profiles: value.profiles as ArmorDesign['profiles'],
+  return { version: 1, pieces, profiles: value.profiles as ArmorDesign['profiles'],
     materials: value.materials, patterns: value.patterns,
     ...(validProjection && { projection: projection as ArmorDesign['projection'] }) };
+}
+
+export function readArmorDesign(value: unknown): ArmorDesign | undefined {
+  return readDesign(value, armorySlots);
+}
+
+export function readArmorArchiveDesign(value: unknown): ArmorDesign | undefined {
+  // Minecraft 1.21.1 WebCraft exports can include horse armor in the body slot.
+  return readDesign(value, [...armorySlots, 'body']);
 }
 
 export function armorTextures(design: ArmorDesign) {

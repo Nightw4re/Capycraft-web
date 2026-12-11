@@ -9,7 +9,7 @@ import { createArmory } from '../server/armory.mts';
 import { importRevision } from '../scripts/import-items.mjs';
 import { armoryShareUrl, readArmoryLook, steveSkin } from '../src/equipment/armoryLook.mts';
 import { armorChoiceLabel } from '../src/equipment/armoryText.ts';
-import { armoryItemCandidates, readArmorDesign } from '../src/equipment/armory.mts';
+import { armoryItemCandidates, readArmorArchiveDesign, readArmorDesign } from '../src/equipment/armory.mts';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+V0AAAAASUVORK5CYII=', 'base64');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -53,6 +53,21 @@ function addModpackTrimProfiles(catalog) {
   assert(Buffer.byteLength(JSON.stringify(catalog)) > 2 * 1024 * 1024);
   return catalog;
 }
+
+test('archive manifests validate and omit legacy body armor while player manifests reject it', () => {
+  const catalog = design('minecraft:iron_helmet');
+  const horse = { id: 'minecraft:iron_horse_armor', name: 'Iron Horse Armor', slot: 'body',
+    profile: 'minecraft:iron_horse_armor/untrimmed', layers: [{ texture: unavailable }] };
+  catalog.pieces.push(horse);
+  assert.equal(readArmorDesign(catalog), undefined);
+  assert.deepEqual(readArmorArchiveDesign(catalog).pieces, [catalog.pieces[0]]);
+  assert.equal(readArmorArchiveDesign({ ...catalog, pieces: [horse] }), undefined);
+  horse.layers[0].texture = 'invalid';
+  assert.equal(readArmorArchiveDesign(catalog), undefined);
+  horse.layers[0].texture = unavailable;
+  horse.slot = 'hand';
+  assert.equal(readArmorArchiveDesign(catalog), undefined);
+});
 
 test('a shared look keeps the skin, camera and independent trim selections on the same instance', () => {
   const catalog = design('minecraft:iron_helmet');
@@ -99,6 +114,8 @@ test('large armor manifests import and proxy per instance and only expose refere
   const nativeKey = 'webcraft:armor/test-dragonsteel';
   catalog.pieces.push({ id: 'iceandfire:dragonsteel_fire_helmet', name: 'Fire Dragonsteel Helmet', slot: 'head',
     profile: 'minecraft:iron/outer', mesh: nativeKey, layers: [{ texture: hash }] });
+  catalog.pieces.push({ id: 'minecraft:iron_horse_armor', name: 'Iron Horse Armor', slot: 'body',
+    profile: 'minecraft:iron_horse_armor/untrimmed', layers: [{ texture: unavailable }] });
   const geometry = { version: 1, meshes: { [key]: Array(32).fill(0), [nativeKey]: Array(64).fill(0) } };
   const files = zipSync({
     'format.txt': strToU8('webcraft-previews-v1/1.0'),
@@ -136,6 +153,7 @@ test('large armor manifests import and proxy per instance and only expose refere
   assert.equal(firstDesign.pieces[0].id, 'minecraft:iron_helmet');
   assert.equal(secondDesign.pieces[0].id, 'minecraft:diamond_helmet');
   assert.equal(firstDesign.profiles['minecraft:iron/outer'][0].pattern, 'minecraft:spire');
+  assert.equal(firstDesign.pieces.length, 3);
   assert.equal(Object.keys(firstDesign.profiles).length, 129);
   assert.equal(Object.keys(secondDesign.profiles).length, 129);
   assert.equal(firstDesign.pieces[1].layers[0].mesh, key);
