@@ -6,13 +6,13 @@ import { siteUpdates } from '../locales/siteUpdates';
 
 const en = {
   title: 'Hide from public profiles',
-  explanation: 'Hiding any of these details excludes you from both leaderboards on this server.',
+  explanation: 'Hiding advancements or quests removes you from that leaderboard on this server. Other details don’t affect leaderboards.',
   lastSeen: 'Last seen', equipment: 'Equipment', inventory: 'Inventory', quests: 'Quests', achievements: 'Advancements',
   save: 'Save privacy settings', saved: 'Privacy settings saved.', failure: 'Could not save your privacy settings. Try again.',
 };
 const cs = {
   title: 'Skrýt z veřejného profilu',
-  explanation: 'Pokud skryjete kterýkoli z těchto údajů, na tomto serveru se nezobrazíte v žádném žebříčku.',
+  explanation: 'Pokud skryjete pokroky nebo úkoly, na tomto serveru se nezobrazíte v příslušném žebříčku. Ostatní údaje žebříčky neovlivňují.',
   lastSeen: 'Naposledy online', equipment: 'Výbava', inventory: 'Inventář', quests: 'Úkoly', achievements: 'Pokroky',
   save: 'Uložit nastavení soukromí', saved: 'Nastavení soukromí bylo uloženo.', failure: 'Nastavení se nepodařilo uložit. Zkuste to znovu.',
 };

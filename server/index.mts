@@ -245,7 +245,8 @@ const serveQuests = createQuests(instances, roster.resolvePlayer, progressCache,
   (server, name) => !privacy.hasHidden(server, name, 'quests'));
 const serveLeaderboard = createLeaderboard(instances, roster.getNames,
   { achievements: serveAchievements.getLeaderboardProgress, quests: serveQuests.getLeaderboardProgress },
-  (server, name) => privacy.hasHidden(server, name));
+  // Hide a player only from the boards for the category they hid, so other fields such as inventory don't remove them.
+  (server, name, category) => privacy.hasHidden(server, name, category));
 const modLicenses = createModLicenses(database, instances);
 const serveItemPage = createItemPages(catalogs.keys(), (server, path) => readCatalogResource(catalogs.get(server)!, path),
   () => readFile(new URL('../dist/index.html', import.meta.url), 'utf8'));

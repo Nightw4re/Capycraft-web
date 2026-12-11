@@ -41,7 +41,7 @@ Check sign-in with both methods. Link a test Minecraft account, sign out, sign b
 
 ## Player privacy controls
 
-Open **Manage Capycraft account → Minecraft accounts** and choose a verified identity and a server tab to edit privacy for that identity and instance. The five options hide last seen, equipment, inventory, quests or advancements. Selecting any option also removes that player from both leaderboards for the instance. Clearing every option restores eligibility, though an existing leaderboard cache can take up to five minutes to include the player again.
+Open **Manage Capycraft account → Minecraft accounts** and choose a verified identity and a server tab to edit privacy for that identity and instance. The five options hide last seen, equipment, inventory, quests or advancements. Hiding advancements or quests also removes that player from the matching leaderboard for the instance. The other options don't affect leaderboards. Clearing the option restores eligibility, though an existing leaderboard cache can take up to five minutes to include the player again.
 
 Enable shared privacy to apply one set of restrictions to every Minecraft identity linked to the Capycraft account across its recognized instances. The dialog hides the identity and server selectors in shared mode. The first activation starts with the combined instance restrictions. Upgrades preserve the effective restrictions when moving an existing identity-level override to account scope. Turning it off restores the original per-instance settings and retains the shared selection for future use.
 

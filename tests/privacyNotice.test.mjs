@@ -67,7 +67,7 @@ test('the public interim privacy route is English in every site locale', async (
     'real-world identity', 'can still be personal information',
     'Public gameplay responses omit UUIDs, private account links',
     'standard contractual clauses', 'ask which safeguards apply',
-    'Hiding any of these details excludes the player from both leaderboards',
+    'Hiding advancements or quests removes the player from that leaderboard', 'Hiding other details does not affect leaderboards',
     'contact an administrator privately while signed in to the game', 'You do not need a website account to make a request',
     'administrator workflow to hide statistics is still planned', 'aged 13 and above', 'declare that you are 16 or older',
     'This is a self-declaration', 'Clerk is enabled, it can load before the age prompt',
