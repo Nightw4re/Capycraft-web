@@ -1,28 +1,38 @@
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import { armorGeometryLimit, armorManifestLimit, armorTextureHash, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
+import { armorGeometryLimit, armorTextureHash, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
 import { isServerAlias } from '../src/minecraftServers.mjs';
+import {
+  type ArmoryManifestLimit, armoryManifestLimitVariable, formatManifestSize, readArmoryManifestLimit,
+} from './armoryManifestLimit.mts';
 import { type Instance, webcraftToken } from './instances.mts';
 
 const modulePath = '/api/v1/modules/webcraft_designs/armor/';
 const revisionId = /^[a-f0-9]{64}$/;
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 type ReadAsset = (view: 'data' | 'geometry' | 'texture', hash?: string) => Promise<Buffer | undefined>;
-const limits = { data: armorManifestLimit, geometry: armorGeometryLimit, texture: armorTextureLimit };
+type Limits = Record<'data' | 'geometry' | 'texture', number>;
+/** Called when an armor manifest is larger than the limit; size is undefined when only a lower bound is known */
+type OversizedManifest = (size: number | undefined) => void;
 
-function diskReader(root: string | URL): ReadAsset {
+function diskReader(root: string | URL, limits: Limits, oversized: OversizedManifest): ReadAsset {
   return async (view, hash) => {
     const name = view === 'data' ? 'armor.json' : view === 'geometry' ? 'armor_geometry.json' : `textures/${hash}.png`;
     const file = typeof root === 'string' ? resolve(root, name) : new URL(name, root);
     const maxBytes = limits[view];
-    if ((await stat(file)).size > maxBytes) return;
+    const { size } = await stat(file);
+    if (size > maxBytes) {
+      if (view === 'data') oversized(size);
+      return;
+    }
     const bytes = await readFile(file);
     if (bytes.length <= maxBytes) return bytes;
   };
 }
 
-function remoteReader(origin: string, token: string | undefined, fetchAsset: typeof fetch): ReadAsset {
+function remoteReader(origin: string, token: string | undefined, fetchAsset: typeof fetch, limits: Limits,
+  oversized: OversizedManifest): ReadAsset {
   return async (view, hash) => {
     const maxBytes = limits[view];
     const url = new URL(modulePath + view, origin);
@@ -30,7 +40,9 @@ function remoteReader(origin: string, token: string | undefined, fetchAsset: typ
     // WebCraft 1.0 treats WEBCRAFT_TOKEN as a connection token, so a token-protected instance also needs it here.
     const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
     const result = await fetchAsset(url, { headers, signal: AbortSignal.timeout(3500), redirect: 'error' });
-    if (!result.ok || !result.body || Number(result.headers.get('content-length')) > maxBytes) {
+    const declared = Number(result.headers.get('content-length'));
+    if (!result.ok || !result.body || declared > maxBytes) {
+      if (result.ok && declared > maxBytes && view === 'data') oversized(declared);
       await result.body?.cancel();
       return;
     }
@@ -42,7 +54,10 @@ function remoteReader(origin: string, token: string | undefined, fetchAsset: typ
         const { done, value } = await reader.read();
         if (done) return Buffer.concat(chunks, length);
         length += value.length;
-        if (length > maxBytes) return;
+        if (length > maxBytes) {
+          if (view === 'data') oversized(undefined);
+          return;
+        }
         chunks.push(value);
       }
     } finally {
@@ -51,38 +66,63 @@ function remoteReader(origin: string, token: string | undefined, fetchAsset: typ
   };
 }
 
-async function publishedDesign(directory: string) {
+async function publishedDesign(directory: string, limits: Limits, oversized: OversizedManifest) {
   try {
     const { state, revision } = JSON.parse(await readFile(resolve(directory, 'catalog.json'), 'utf8'));
     if (state === 'ready' && typeof revision === 'string' && revisionId.test(revision)) {
-      return diskReader(resolve(directory, 'revisions', revision, 'armory'));
+      return diskReader(resolve(directory, 'revisions', revision, 'armory'), limits, oversized);
     }
   } catch {
     // Older and live-only instances can lack an active catalog.
   }
 }
 
+export type ArmoryOptions = {
+  manifestLimit?: ArmoryManifestLimit;
+  log?: Pick<Console, 'info' | 'warn'>;
+};
+
 export function createArmory(instances: ReadonlyMap<string, Instance>, catalogs: ReadonlyMap<string, string>,
-  localEquipmentOrigin?: string, fetchAsset = fetch) {
+  localEquipmentOrigin?: string, fetchAsset = fetch, { manifestLimit = readArmoryManifestLimit(), log = console }: ArmoryOptions = {}) {
+  const limits: Limits = { data: manifestLimit.bytes, geometry: armorGeometryLimit, texture: armorTextureLimit };
+  const limitText = `${manifestLimit.mib} MiB`;
+  // Repeated requests reload the same design; log a size or rejection only when it changes.
+  const logged = new Map<string, string>();
+  const logOnce = (key: string, message: string, level: 'info' | 'warn') => {
+    if (logged.get(key) === message) return;
+    logged.set(key, message);
+    log[level](message);
+  };
   let localOrigin: string | undefined;
   if (localEquipmentOrigin && URL.canParse(localEquipmentOrigin)) {
     const url = new URL(localEquipmentOrigin);
     if (url.hostname === '127.0.0.1' || url.hostname === '[::1]') localOrigin = url.origin;
   }
   async function load(instance: Instance) {
+    const { alias } = instance;
     const origin = instance.webcraft?.origin;
-    const catalogDirectory = catalogs.get(instance.alias);
-    const published = catalogDirectory && await publishedDesign(catalogDirectory);
-    const sources = [
-      ...(published ? [published] : []),
-      ...(origin ? [remoteReader(origin, webcraftToken(instance.webcraft?.tokenEnv), fetchAsset)] : []),
-      ...(origin && origin === localOrigin ? [diskReader(new URL('../data/armor-preview/', import.meta.url))] : []),
+    const oversized = (source: string): OversizedManifest => size => logOnce(`${alias}:${source}:rejected`,
+      `Armory ${alias}: ${source} armor manifest is ${size === undefined ? 'larger than the limit' : formatManifestSize(size)}`
+        + `, over the configured limit of ${limitText}; set ${armoryManifestLimitVariable} to accept it.`, 'warn');
+    const catalogDirectory = catalogs.get(alias);
+    const published = catalogDirectory && await publishedDesign(catalogDirectory, limits, oversized('published catalog'));
+    const sources: [string, ReadAsset][] = [
+      ...(published ? [['published catalog', published] as [string, ReadAsset]] : []),
+      ...(origin ? [['WebCraft Designs module', remoteReader(origin, webcraftToken(instance.webcraft?.tokenEnv), fetchAsset,
+        limits, oversized('WebCraft Designs module'))] as [string, ReadAsset]] : []),
+      ...(origin && origin === localOrigin ? [['local armor preview', diskReader(new URL('../data/armor-preview/', import.meta.url),
+        limits, oversized('local armor preview'))] as [string, ReadAsset]] : []),
     ];
-    for (const read of sources) {
+    for (const [source, read] of sources) {
       try {
         const bytes = await read('data');
         const data = bytes && readArmorDesign(JSON.parse(bytes.toString('utf8')));
-        if (data) return { data, textures: armorTextures(data), read };
+        if (data) {
+          for (const key of logged.keys()) if (key.startsWith(`${alias}:`) && key.endsWith(':rejected')) logged.delete(key);
+          logOnce(`${alias}:loaded`, `Armory ${alias}: loaded ${formatManifestSize(bytes.length)} armor manifest from ${source}`
+            + ` (limit ${limitText}).`, 'info');
+          return { data, textures: armorTextures(data), read };
+        }
       } catch {
         // The next source can still serve a published design during a game outage.
       }

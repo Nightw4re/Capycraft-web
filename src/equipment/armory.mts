@@ -1,7 +1,6 @@
 export const armoryPath = '/api/armory';
 export const armorySlots = ['head', 'chest', 'legs', 'feet'] as const;
 export const armorTextureHash = /^[a-f0-9]{64}$/;
-export const armorManifestLimit = 16 * 1024 * 1024;
 export const armorGeometryLimit = 2 * 1024 * 1024;
 export const armorTextureLimit = 512 * 1024;
 const resourceId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;

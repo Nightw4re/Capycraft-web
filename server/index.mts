@@ -17,6 +17,7 @@ import { catalogPrefix, readCatalogResource, serveCatalog } from './itemCatalog.
 import { createItemPages } from './itemPages.mts';
 import { createServerDirectory, serverDirectoryPath } from './serverDirectory.mts';
 import { createArmory } from './armory.mts';
+import { readArmoryManifestLimit } from './armoryManifestLimit.mts';
 import { armoryPath } from '../src/equipment/armory.mts';
 import { attachLiveUpdates } from './liveUpdates.mts';
 import { defaultAlias } from '../src/minecraftServers.mjs';
@@ -254,7 +255,11 @@ const hasLegacyPlayerFeed = feeds.some(feed => feed.server === defaultAlias);
 const directory = createServerDirectory(database, instances, () => hasLegacyPlayerFeed, catalogs);
 const onlinePlayers = createOnlinePlayers(instances, playerStats, (server, name) => privacy.hasHidden(server, name, 'lastSeen'));
 const equipment = createLocalEquipment(database, process.env);
-const serveArmory = createArmory(instances, catalogs, process.env.CAPYCRAFT_LOCAL_EQUIPMENT_URL);
+const armoryManifestLimit = readArmoryManifestLimit();
+if (armoryManifestLimit.warning) console.warn(armoryManifestLimit.warning);
+console.log(`Armory manifest limit: ${armoryManifestLimit.mib} MiB.`);
+const serveArmory = createArmory(instances, catalogs, process.env.CAPYCRAFT_LOCAL_EQUIPMENT_URL, fetch,
+  { manifestLimit: armoryManifestLimit });
 
 const api = createServer(async (request, response) => {
   const path = request.url?.split('?', 1)[0];
