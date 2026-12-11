@@ -150,3 +150,32 @@ test('large armor manifests import and proxy per instance and only expose refere
   assert.equal((await request(serve, 'server=one', 'POST')).status, 405);
   assert.deepEqual(hits, ['https://other.invalid/api/v1/modules/webcraft_designs/armor/data']);
 });
+
+test('the WebCraft Designs module is read with the instance connection token', async t => {
+  // WebCraft 1.0 rejects every request without WEBCRAFT_TOKEN once it is set, including public modules.
+  const tokenEnv = 'CAPYCRAFT_TEST_ARMORY_TOKEN';
+  const token = 'a'.repeat(43);
+  process.env[tokenEnv] = token;
+  t.after(() => delete process.env[tokenEnv]);
+  const seen = [];
+  const serve = createArmory(new Map([
+    ['locked', { alias: 'locked', webcraft: { origin: 'http://127.0.0.1:27150', tokenEnv } }],
+    ['open', { alias: 'open', webcraft: { origin: 'http://127.0.0.1:27151' } }],
+  ]), new Map(), undefined, async (url, options) => {
+    const authorization = options.headers?.Authorization;
+    seen.push([url.origin, authorization]);
+    if (url.port === '27150' && authorization !== `Bearer ${token}`) return new Response(null, { status: 401 });
+    if (url.pathname.endsWith('/texture')) return new Response(png);
+    return Response.json(addModpackTrimProfiles(design('minecraft:diamond_helmet')));
+  });
+  const locked = await request(serve, 'server=locked');
+  assert.equal(locked.status, 200);
+  assert.equal(JSON.parse(locked.body).pieces[0].id, 'minecraft:diamond_helmet');
+  assert.deepEqual((await request(serve, 'server=locked&view=texture&hash=' + hash)).body, png);
+  assert.equal((await request(serve, 'server=open')).status, 200);
+  assert.deepEqual(seen, [
+    ['http://127.0.0.1:27150', `Bearer ${token}`],
+    ['http://127.0.0.1:27150', `Bearer ${token}`],
+    ['http://127.0.0.1:27151', undefined],
+  ]);
+});

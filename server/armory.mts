@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import { armorGeometryLimit, armorManifestLimit, armorTextureHash, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
 import { isServerAlias } from '../src/minecraftServers.mjs';
-import type { Instance } from './instances.mts';
+import { type Instance, webcraftToken } from './instances.mts';
 
 const modulePath = '/api/v1/modules/webcraft_designs/armor/';
 const revisionId = /^[a-f0-9]{64}$/;
@@ -22,12 +22,14 @@ function diskReader(root: string | URL): ReadAsset {
   };
 }
 
-function remoteReader(origin: string, fetchAsset: typeof fetch): ReadAsset {
+function remoteReader(origin: string, token: string | undefined, fetchAsset: typeof fetch): ReadAsset {
   return async (view, hash) => {
     const maxBytes = limits[view];
     const url = new URL(modulePath + view, origin);
     if (hash) url.searchParams.set('hash', hash);
-    const result = await fetchAsset(url, { signal: AbortSignal.timeout(3500), redirect: 'error' });
+    // WebCraft 1.0 treats WEBCRAFT_TOKEN as a connection token, so a token-protected instance also needs it here.
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    const result = await fetchAsset(url, { headers, signal: AbortSignal.timeout(3500), redirect: 'error' });
     if (!result.ok || !result.body || Number(result.headers.get('content-length')) > maxBytes) {
       await result.body?.cancel();
       return;
@@ -73,7 +75,7 @@ export function createArmory(instances: ReadonlyMap<string, Instance>, catalogs:
     const published = catalogDirectory && await publishedDesign(catalogDirectory);
     const sources = [
       ...(published ? [published] : []),
-      ...(origin ? [remoteReader(origin, fetchAsset)] : []),
+      ...(origin ? [remoteReader(origin, webcraftToken(instance.webcraft?.tokenEnv), fetchAsset)] : []),
       ...(origin && origin === localOrigin ? [diskReader(new URL('../data/armor-preview/', import.meta.url))] : []),
     ];
     for (const read of sources) {
