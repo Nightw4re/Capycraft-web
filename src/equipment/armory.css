@@ -88,18 +88,33 @@
 
 .armory-field {
   display: grid;
+  /* an implicit auto column grows to the unwrapped label; keep the picker inside the fieldset column */
+  grid-template-columns: minmax(0, 1fr);
   min-inline-size: 0;
+}
+
+.armory-field .header-picker {
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .armory-field .header-picker-trigger {
   inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   min-block-size: 1.9rem;
   justify-content: space-between;
   padding: 0.22rem 0.45rem;
+  overflow: hidden;
+}
+
+.armory-field .header-picker-trigger > :not(.header-picker-label) {
+  flex: none;
 }
 
 .armory-field .header-picker-label {
-  flex: 1;
+  flex: 1 1 0;
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
