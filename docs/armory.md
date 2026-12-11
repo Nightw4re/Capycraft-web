@@ -12,7 +12,7 @@ Export the item catalog with **Items and previews** enabled in WebCraft, then im
 
 Without imported designs, the API tries the target instance’s WebCraft Designs module. It sends the instance’s `tokenEnv` connection token when one is configured, because WebCraft 1.0 rejects every request without it once `WEBCRAFT_TOKEN` is set. For the configured loopback development equipment instance, it can also use the existing private `data/armor-preview/` export. The browser uses the Capycraft origin for all three asset types. Without usable geometry or WebGL, the preview uses the export’s front projection when available.
 
-Capycraft accepts uncompressed armor manifests up to 64 MiB by default, geometry up to 2 MiB, and individual PNGs up to 512 KiB. Large modpacks may have many trim combinations even when they share the same textures.
+Capycraft accepts uncompressed armor manifests up to 64 MiB by default, geometry up to 2 MiB, and individual PNGs up to 512 KiB. The catalog importer validates legacy `body` entries from WebCraft 1.21.1 exports and omits them from the player Armory. WebCraft can share a profile across armor pieces with identical trim rows.
 
 ### Manifest size limit
 

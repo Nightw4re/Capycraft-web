@@ -20,7 +20,7 @@ import { preparePonderImport } from './import-ponder.mjs';
 import { addRecipeUses, createRecipeUsesIndex, recipeUsesIndexFile } from '../server/recipeUsesIndex.mjs';
 import { recipeUsesDatabasePath, writeStoredRecipeUses } from '../server/recipeUsesStore.mts';
 import { armoryManifestLimitVariable, formatManifestSize, readArmoryManifestLimit } from '../server/armoryManifestLimit.mts';
-import { armorGeometryLimit, armorTextureLimit, armorTextures, readArmorDesign } from '../src/equipment/armory.mts';
+import { armorGeometryLimit, armorTextureLimit, armorTextures, readArmorArchiveDesign } from '../src/equipment/armory.mts';
 
 const root = join(import.meta.dirname, '..');
 const itemId = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
@@ -215,7 +215,7 @@ async function importArmory(entries, read, staging, pace) {
   }
   console.log(`Armor manifest: ${manifestSize}.`);
   if (geometry?.uncompressedSize > armorGeometryLimit) throw new Error(`Armor geometry exceeds ${armorGeometryLimit} bytes.`);
-  const design = readArmorDesign(JSON.parse((await read(manifest)).toString('utf8')));
+  const design = readArmorArchiveDesign(JSON.parse((await read(manifest)).toString('utf8')));
   if (!design) throw new Error('Invalid WebCraft armor design manifest.');
   const geometryData = geometry && await read(geometry);
   const meshKeys = new Set(design.pieces.flatMap(piece =>
