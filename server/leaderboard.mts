@@ -20,6 +20,10 @@ export function createLeaderboard(
   now: () => number = Date.now,
 ) {
   const cache = new Map<string, BoardEntry>();
+  // The last board that loaded fully, per instance and category. A rebuild can fail when WebCraft rate-limits the
+  // burst of progress reads or is briefly offline; serving this keeps the homepage populated until a rebuild succeeds.
+  // Privacy is still applied when serving, so a player who hides a category afterwards is removed from it too.
+  const lastGood = new Map<string, { scores: LeaderboardScore[] }>();
 
   async function load(server: string, category: LeaderboardCategory): Promise<BoardResult> {
     try {
@@ -64,7 +68,11 @@ export function createLeaderboard(
       const result = await entry.result;
       if (cache.get(key) !== entry) continue;
       if (entry.expiresAt === Infinity) entry.expiresAt = now() + ('error' in result ? 1000 : cacheLifetime);
-      return result;
+      if (!('error' in result)) {
+        lastGood.set(key, result);
+        return result;
+      }
+      return lastGood.get(key) ?? result;
     }
   }
 

@@ -232,3 +232,61 @@ test('leaderboard privacy follows the category, so hiding inventory keeps a link
   assert.deepEqual(await board('beta', 'quests'), ['Linked', 'Unlinked', 'Other']);
   assert.deepEqual(await board('beta', 'achievements'), ['Linked', 'Unlinked', 'Other']);
 });
+
+test('keeps serving the last good board while a rebuild fails, then switches to the next good one', async () => {
+  let time = 0;
+  let failing = false;
+  let calls = 0;
+  const points: Record<string, number> = { A: 3, B: 2 };
+  const progress = async (_server: string, player: string) => {
+    calls++;
+    return failing ? { status: 503, error: 'achievements_unavailable' } : score(player, points[player]);
+  };
+  const handler = createLeaderboard(instances, async () => ['A', 'B'], { achievements: progress, quests: progress },
+    undefined, () => time);
+  const first = await call(handler, route('alpha', 'achievements'));
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body, { scores: [{ player: 'A', completed: 3 }, { player: 'B', completed: 2 }] });
+
+  failing = true;
+  time += 5 * 60_000;
+  const before = calls;
+  const stale = await call(handler, route('alpha', 'achievements'));
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.body, first.body);
+  assert.ok(calls > before, 'the expired board was rebuilt');
+
+  const failedAt = calls;
+  assert.deepEqual((await call(handler, route('alpha', 'achievements'))).body, first.body);
+  assert.equal(calls, failedAt, 'a failure is still cached for one second');
+  time += 1000;
+  assert.deepEqual((await call(handler, route('alpha', 'achievements'))).body, first.body);
+  assert.ok(calls > failedAt, 'a failed rebuild is retried after one second');
+
+  failing = false;
+  points.B = 5;
+  time += 1000;
+  assert.deepEqual((await call(handler, route('alpha', 'achievements'))).body,
+    { scores: [{ player: 'B', completed: 5 }, { player: 'A', completed: 3 }] });
+});
+
+test('a failed rebuild never borrows another instance or category board and still hides private players', async () => {
+  let time = 0;
+  let failing = false;
+  const hidden = new Set<string>();
+  const progress = async (_server: string, player: string) =>
+    failing ? { status: 503, error: 'leaderboard_unavailable' } : score(player, player === 'A' ? 4 : 1);
+  const handler = createLeaderboard(instances, async () => ['A', 'B'], { achievements: progress, quests: progress },
+    (_server, player) => hidden.has(player), () => time);
+  assert.equal((await call(handler, route('alpha', 'achievements'))).status, 200);
+
+  failing = true;
+  assert.equal((await call(handler, route('alpha', 'quests'))).status, 503);
+  assert.equal((await call(handler, route('beta', 'achievements'))).status, 503);
+
+  hidden.add('A');
+  handler.invalidate('alpha');
+  const stale = await call(handler, route('alpha', 'achievements'));
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.body, { scores: [{ player: 'B', completed: 1 }] });
+});
